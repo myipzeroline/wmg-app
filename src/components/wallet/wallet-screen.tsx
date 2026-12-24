@@ -817,6 +817,7 @@ function QrDepositForm({
       <ul className="flex flex-col gap-1 text-xs text-dust">
         <li>{t("สแกน KHQR ด้วยแอปธนาคารใดก็ได้ เครดิตเข้าเองทันทีที่ชำระสำเร็จ: $1 = {rate} เครดิต", { rate: CREDITS_PER_DOLLAR })}</li>
         <li>{t("ฝากได้ครั้งละ ${min} ถึง ${max}", { min: usd(limits.min), max: usd(limits.max) })}</li>
+        <li>{t("ยอดใน QR อาจน้อยกว่าที่กรอกไม่กี่เซนต์ เพื่อไม่ให้ซ้ำกับรายการอื่น เครดิตเข้าตามยอดที่โอนจริง")}</li>
       </ul>
     </form>
   );

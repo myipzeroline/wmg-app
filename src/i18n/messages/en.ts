@@ -1249,6 +1249,8 @@ const messages: Messages = {
   "คุณติดเงื่อนไขอยู่: ยอดฝากจะเข้า “เครดิตรอเติม” ที่หน้าแรก กดเติมได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต": "You're under a condition: deposits wait as “credit on hold” on the home page. Top it up once your credit is under {line} credits.",
   // the ledger note of a held-credit top-up (server/credit-guard.ts)
   "เติมเครดิตรอเติม": "Held credit topped up",
+  // the QR deposit form: the gateway's few-cents adjustment (wallet-screen.tsx)
+  "ยอดใน QR อาจน้อยกว่าที่กรอกไม่กี่เซนต์ เพื่อไม่ให้ซ้ำกับรายการอื่น เครดิตเข้าตามยอดที่โอนจริง": "The QR may ask a few cents less than you typed, so it matches no other payment. You get credit for what you actually pay.",
 };
 
 export default messages;

@@ -8,7 +8,9 @@ import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { gatewayById, gatewaysForMember, type Gateway } from "@/server/payments/gateways";
 import { memberChannels, siteAccountOf } from "@/server/payments/channels";
 import { providerOf, type CreateOutcome, type Payin, type Provider } from "@/server/payments/providers";
+import { closeEnough } from "@/server/payments/rules";
 import { imageSrc } from "@/lib/media-ref";
+import { getSettings } from "@/server/settings";
 
 /**
  * Deposits through a payment gateway (QR). The member pays on the gateway's own page from their own
@@ -42,9 +44,13 @@ type PayerAccount = { bank_code: string; bank_account: string; bank_name: string
  * What a member may deposit through this gateway (satang): the range staff set on it, else the
  * provider's own (ZeroGatePay: 50 to 45,000 baht). Bank-transfer limits do not apply here.
  */
-function limitsOf(gw: Gateway, provider: Provider) {
-  const min = gw.min > 0 ? gw.min : provider.limits.min;
-  const max = gw.max > 0 ? gw.max : provider.limits.max;
+/**
+ * What a member may pay through the gateway, in satang: the site's deposit range (the back office's settings page),
+ * narrowed by the gateway's own range where staff set one, and never outside what the provider takes.
+ */
+function limitsOf(gw: Gateway, provider: Provider, site: { depositMin: number; depositMax: number }) {
+  const min = Math.max(site.depositMin, gw.min > 0 ? gw.min : 0, provider.limits.min);
+  const max = Math.min(site.depositMax > 0 ? site.depositMax : Infinity, gw.max > 0 ? gw.max : Infinity, provider.limits.max);
   return { min, max: Math.max(min, max) };
 }
 
@@ -93,7 +99,7 @@ export async function depositOptions(_userId: number, phone: string | null): Pro
   return {
     gateway: found
       ? {
-          ...limitsOf(found.gw, found.provider),
+          ...limitsOf(found.gw, found.provider, (await getSettings()).wallet),
           logo: gatewayLogoSrc(found.provider, found.gw.logo),
           wordmark: gatewayWordmarkSrc(found.provider),
           channels: memberChannels(found.gw.channels).map((c) => ({ bank: c.bank })),
@@ -135,6 +141,19 @@ async function attach(depositId: number, payin: Payin, now: number, gw: Gateway)
     now,
     depositId,
   );
+  // The QR asks a few cents less than the member typed (the gateway keeps open amounts unique): that is what they
+  // pay, so that is the deposit, here and in the back office; what they typed stays beside it, only to be shown.
+  if (payin.payAmount) {
+    const row = await q1<{ amount: number }>("SELECT amount FROM deposits WHERE id = ?", depositId);
+    const typed = Number(row?.amount ?? 0);
+    await tolerateMissingColumn(
+      () => run("UPDATE deposits SET requested_amount = COALESCE(requested_amount, amount), pay_amount = ? WHERE id = ?", payin.payAmount, depositId),
+      undefined,
+    );
+    if (payin.payAmount !== typed && closeEnough(typed, payin.payAmount)) {
+      await run("UPDATE deposits SET amount = ? WHERE id = ? AND status = 'awaiting'", payin.payAmount, depositId);
+    }
+  }
   // The bank the payment goes to (ABA, Woori), and the site bank account staff linked to that account of the
   // gateway's: crediting the deposit adds to that account's balance (the back office's approveDeposit).
   if (payin.account) {
@@ -245,7 +264,7 @@ export async function createGatewayDeposit(
     if (!found) return fail("ตอนนี้ยังฝากเงินไม่ได้ กรุณาติดต่อแอดมิน");
     const { gw, provider } = found;
     if (!provider.platformOf(bank_code)) return fail("ธนาคารของคุณยังฝากผ่าน QR ไม่ได้ ใช้การโอนผ่านบัญชีธนาคารแทน");
-    const limits = limitsOf(gw, provider);
+    const limits = limitsOf(gw, provider, (await getSettings()).wallet);
     if (!isWholeCents(amount) || amount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
     if (!provider.amountOk(amount)) return fail("ยอดนี้ฝากไม่ได้ในตอนนี้ ลองยอดอื่น");
     if (amount < limits.min) return fail("ฝากขั้นต่ำ ${amount}", { amount: usd(limits.min) });
@@ -280,6 +299,8 @@ export async function createGatewayDeposit(
       ).lastId;
       // Its number is the reference the gateway knows it by.
       await numberRequest("DP", made, now, ref);
+      // What the member typed, kept to show staff (never counted: the QR's amount is the deposit). Migration 41.
+      await tolerateMissingColumn(() => run("UPDATE deposits SET requested_amount = amount WHERE id = ?", made), undefined);
       return made;
     });
     const r = await provider.createPayin(gw.creds!, {
