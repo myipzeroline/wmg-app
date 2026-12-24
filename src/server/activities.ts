@@ -6,14 +6,15 @@ import { numberRequest } from "@/server/request-refs";
 import { affordableSlot, CHANCE_TOTAL, checkinDay, checkinMissing, checkinSince, liveMissions, missionProgress, pickPrize, redeemBlock, type Mission, type MissionFacts } from "@/server/rules/activities";
 import { dayKey, dayStartMs } from "@/server/rules/time";
 import { getSettings } from "@/server/settings";
-import { move } from "@/server/wallet";
-import type { Fail } from "@/server/finance";
+import { giveCredit, guarded, type Guard } from "@/server/credit-guard";
+import { boundFail, type Fail } from "@/server/finance";
 
 /**
  * The point activities the back office configures on /activities: the lucky wheel (points for a
  * spin, credit prizes), the daily check-in (points), and the point shop (points for credit). The
  * server draws every result; the screen only shows it. Credit lands in the website wallet with its
- * turnover requirement; the caller moves it into the game.
+ * turnover requirement, and puts the member under the credit guard's condition (server/credit-guard.ts):
+ * while they are under one, the wheel and the shop pay nothing (no points are taken either).
  */
 
 const fail = (message: string, vars?: Record<string, string | number>): Fail => ({ ok: false, message, vars });
@@ -29,10 +30,10 @@ async function depositedSince(userId: number, since: number): Promise<number> {
   return Number((await q1<{ s: number | null }>("SELECT SUM(amount) AS s FROM deposits WHERE user_id = ? AND status = 'approved' AND reviewed_at >= ?", userId, since))?.s ?? 0);
 }
 
-async function payCredit(userId: number, amount: number, turnoverX: number, ref: string, note: string, now: number) {
+/** Credit won, with its turnover requirement, as an activity's (the member is free: the caller checked). */
+async function payCredit(guard: Guard, userId: number, amount: number, turnoverX: number, ref: string, note: string) {
   if (amount <= 0) return;
-  await move(userId, "balance", amount, "game", { ref, note, now });
-  if (turnoverX > 0) await run("UPDATE users SET turnover_required = turnover_required + ? WHERE id = ?", amount * turnoverX, userId);
+  await giveCredit(guard, userId, amount, "game", { ref, note, turnover: amount * Math.max(0, turnoverX), source: "activity" });
 }
 
 /* ---------- lucky wheel ---------- */
@@ -52,7 +53,8 @@ export async function spinWheel(userId: number, now = Date.now()): Promise<SpinR
   const slot = affordableSlot(wheel.prizes, pickPrize(wheel.prizes, randomInt(0, CHANCE_TOTAL)), remaining);
   const prize = wheel.prizes[slot].amount;
   try {
-    return await tx(async () => {
+    return await guarded(userId, async (guard) => {
+      if (guard.bound) throw new Refusal(boundFail(guard));
       const row = await q1<{ points: number }>("SELECT points FROM member_points WHERE user_id = ? FOR UPDATE", userId);
       if (Number(row?.points ?? 0) < wheel.cost) throw new Refusal(fail("แต้มไม่พอ ต้องใช้ {n} แต้มต่อครั้ง", { n: wheel.cost }));
       let spinsLeft: number | null = null;
@@ -64,9 +66,9 @@ export async function spinWheel(userId: number, now = Date.now()): Promise<SpinR
       const id = (await run("INSERT INTO wheel_spins (user_id, cost, slot, prize, created_at) VALUES (?, ?, ?, ?, ?)", userId, wheel.cost, slot, prize, now)).lastId;
       const ref = await numberRequest("WH", id, now);
       const points = await movePoints(userId, -wheel.cost, "wheel", { ref, now });
-      await payCredit(userId, prize, wheel.turnoverX, ref, "วงล้อนำโชค", now);
+      await payCredit(guard, userId, prize, wheel.turnoverX, ref, "วงล้อนำโชค");
       return { ok: true as const, slot, prize, points, spinsLeft };
-    });
+    }, { now });
   } catch (error) {
     if (error instanceof Refusal) return error.result;
     if (error instanceof InsufficientPointsError) return fail("แต้มไม่พอ ต้องใช้ {n} แต้มต่อครั้ง", { n: wheel.cost });
@@ -115,7 +117,8 @@ export async function redeemItem(userId: number, itemId: string, now = Date.now(
   if (!item) return fail("ไม่พบแพ็กเกจนี้");
   const today = dayKey(now);
   try {
-    return await tx(async () => {
+    return await guarded(userId, async (guard) => {
+      if (guard.bound) throw new Refusal(boundFail(guard));
       await run("INSERT INTO member_points (user_id, points, updated_at) VALUES (?, 0, ?) ON DUPLICATE KEY UPDATE user_id = user_id", userId, now);
       const points = Number((await q1<{ points: number }>("SELECT points FROM member_points WHERE user_id = ? FOR UPDATE", userId))?.points ?? 0);
       const [mine, sold, paid] = await Promise.all([
@@ -145,9 +148,9 @@ export async function redeemItem(userId: number, itemId: string, now = Date.now(
       ).lastId;
       const ref = await numberRequest("RD", id, now);
       const left = await movePoints(userId, -item.points, "redeem", { ref, now });
-      await payCredit(userId, item.credit, shop.turnoverX, ref, "แลกแต้ม", now);
+      await payCredit(guard, userId, item.credit, shop.turnoverX, ref, "แลกแต้ม");
       return { ok: true as const, credit: item.credit, points: left };
-    });
+    }, { now });
   } catch (error) {
     if (error instanceof Refusal) return error.result;
     if (error instanceof InsufficientPointsError) return fail("แต้มไม่พอ");

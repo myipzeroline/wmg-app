@@ -11,6 +11,7 @@ import { getSettings } from "@/server/settings";
 import { memberGroupOf, receivingAccounts, takenToday, type ReceivingAccount } from "@/server/deposit-accounts";
 import { capApplies, groupsMatter, isFull, readDepositRules, skipReason, type DepositRules } from "@/server/rules/deposit-accounts";
 import { InsufficientFundsError, move } from "@/server/wallet";
+import { giveCredit, guarded, type Guard } from "@/server/credit-guard";
 import { levelOf, withdrawnSince } from "@/server/levels";
 import { numberRequest } from "@/server/request-refs";
 import { syncMemberDays } from "@/server/transfer-games";
@@ -363,26 +364,46 @@ class Refusal extends Error {
 
 /* ---------- rewards into the main wallet ---------- */
 
-/** Cashback or referral earnings to the main wallet (playable at once). */
+/**
+ * Why a member under the credit guard's condition gets no new credit now (server/credit-guard.ts): the line their
+ * credit must fall under, and where it stands; or that a game's credit could not be read.
+ */
+export function boundFail(guard: Guard): Fail {
+  if (guard.credit === null) return fail("ตรวจเครดิตในเกม Pussy888 / 918Kiss ไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง");
+  return fail("คุณติดเงื่อนไขอยู่ ต้องมีเครดิตเหลือน้อยกว่า {line} เครดิตก่อน จึงจะรับเครดิตเพิ่มได้ (ตอนนี้ {credit} เครดิต)", {
+    line: baht(guard.settings.threshold),
+    credit: baht(guard.credit),
+  });
+}
+
+/** Cashback or referral earnings to the main wallet (playable at once). Claimed cashback puts the member under its condition. */
 export async function claimReward(userId: number, from: "cashback" | "affiliate", now = Date.now()): Promise<{ ok: true; amount: number } | Fail> {
   const col = from === "cashback" ? "cashback_balance" : "affiliate_balance";
   const type = from === "cashback" ? "cashback_claim" : "aff_transfer";
   if (await memberBlocked(userId)) return fail(BLOCKED_MESSAGE);
-  return tx(async () => {
-    const row = await q1<{ v: number }>(`SELECT ${col} AS v FROM users WHERE id = ? FOR UPDATE`, userId);
-    const amount = Number(row?.v ?? 0);
-    if (amount < 1_00) return fail("ยอดที่รับได้ต้องมีอย่างน้อย 1 เครดิต");
-    await move(userId, from, -amount, type, { note: "โอนเข้ากระเป๋าหลัก", now });
-    await move(userId, "balance", amount, type, { note: from === "cashback" ? "รับยอดเงินคืน" : "รับรายได้แนะนำเพื่อน", now });
-    return { ok: true as const, amount };
-  });
+  return guarded(
+    userId,
+    async (guard): Promise<{ ok: true; amount: number } | Fail> => {
+      const row = await q1<{ v: number }>(`SELECT ${col} AS v FROM users WHERE id = ? FOR UPDATE`, userId);
+      const amount = Number(row?.v ?? 0);
+      if (amount < 1_00) return fail("ยอดที่รับได้ต้องมีอย่างน้อย 1 เครดิต");
+      // Under a condition: the earnings stay where they are until the member is free.
+      if (guard.bound) return boundFail(guard);
+      await move(userId, from, -amount, type, { note: "โอนเข้ากระเป๋าหลัก", now });
+      await giveCredit(guard, userId, amount, type, { note: from === "cashback" ? "รับยอดเงินคืน" : "รับรายได้แนะนำเพื่อน", source: from === "cashback" ? "cashback" : null });
+      return { ok: true as const, amount };
+    },
+    { now },
+  );
 }
 
+/** A coupon's credit (a promotion: it puts the member under its condition); refused while the member is under one. */
 export async function redeemVoucher(userId: number, rawCode: string, now = Date.now()): Promise<{ ok: true; amount: number } | Fail> {
   const code = rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,20}$/.test(code)) return fail(code ? "ไม่พบรหัสคูปองนี้" : "กรอกรหัสคูปอง");
   if (await memberBlocked(userId)) return fail(BLOCKED_MESSAGE);
-  return tx(async () => {
+  return guarded(userId, async (guard): Promise<{ ok: true; amount: number } | Fail> => {
+    if (guard.bound) return boundFail(guard);
     const v = await q1<{ id: number; value: number; max_uses: number; used: number; expires_at: number | null; active: number }>(
       "SELECT id, value, max_uses, used, expires_at, active FROM vouchers WHERE code = ? FOR UPDATE",
       code,
@@ -393,9 +414,9 @@ export async function redeemVoucher(userId: number, rawCode: string, now = Date.
     if (Number(v.used) >= Number(v.max_uses)) return fail("คูปองนี้ถูกใช้ครบจำนวนแล้ว");
     await run("INSERT INTO voucher_redemptions (voucher_id, user_id, created_at) VALUES (?, ?, ?)", v.id, userId, now);
     await run("UPDATE vouchers SET used = used + 1 WHERE id = ?", v.id);
-    await move(userId, "balance", Number(v.value), "voucher", { ref: code, note: `คูปอง ${code}`, now });
+    await giveCredit(guard, userId, Number(v.value), "voucher", { ref: code, note: `คูปอง ${code}`, source: "promotion" });
     return { ok: true as const, amount: Number(v.value) };
-  });
+  }, { now });
 }
 
 /** Whether the member has a Pussy888 or 918Kiss account (none before the back office's migration 33). */

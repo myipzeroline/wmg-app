@@ -267,8 +267,8 @@ export async function handleCallback(action: Callback, body: unknown, now = Date
 
 /* ---------- opening a game ---------- */
 
-/** The aggregator's languages; Lao and Khmer fall back to English. */
-const LANGUAGE: Record<string, string> = { th: "th", en: "en", lo: "en", km: "en" };
+/** The aggregator's languages: its games have no Khmer, so Khmer players get them in English. */
+const LANGUAGE: Record<string, string> = { en: "en", km: "en" };
 
 export type LaunchError = "off" | "notFound" | "blocked" | "failed";
 
@@ -325,7 +325,7 @@ export async function launchGame(
       gameCode,
       isMobileLogin: mobile,
       sessionToken: randomUUID(),
-      language: LANGUAGE[lang] ?? "th",
+      language: LANGUAGE[lang] ?? "en",
       callbackUrl: /^https?:\/\//.test(home) ? home : undefined,
       ...betLimit,
     });

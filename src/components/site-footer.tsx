@@ -86,18 +86,29 @@ export function SiteFooter() {
         <Heading id={payId}>{t("วิธีการชำระเงิน")}</Heading>
         {gateways.length > 0 ? (
           <ul className="mt-3 flex flex-wrap gap-2">
-            {gateways.map((g) => (
-              <li key={g.label} className="flex items-center gap-2.5 rounded-md border border-gold-700/60 bg-velvet-950/60 py-2 pr-3.5 pl-2">
-                {g.logo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={g.logo} alt="" width={32} height={32} loading="lazy" decoding="async" className="size-8 shrink-0 object-contain" />
-                ) : null}
-                <span className="leading-tight">
-                  <span className="block text-[0.8125rem] font-semibold text-cream">{g.label}</span>
-                  <span className="block text-xs text-dust">{t("ฝาก QR เข้าอัตโนมัติ")}</span>
-                </span>
-              </li>
-            ))}
+            {gateways.map((g) =>
+              g.wordmark ? (
+                // The gateway's name as its own picture, on the white it is drawn for
+                <li key={g.label} className="flex flex-col items-start gap-1.5 rounded-md border border-gold-700/60 bg-velvet-950/60 p-2 pr-3.5">
+                  <span className="rounded-[0.625rem] bg-white px-2.5 py-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={g.wordmark} alt={g.label} width={169} height={40} loading="lazy" decoding="async" className="h-7 w-auto" />
+                  </span>
+                  <span className="pl-0.5 text-xs text-dust">{t("ฝาก QR เข้าอัตโนมัติ")}</span>
+                </li>
+              ) : (
+                <li key={g.label} className="flex items-center gap-2.5 rounded-md border border-gold-700/60 bg-velvet-950/60 py-2 pr-3.5 pl-2">
+                  {g.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={g.logo} alt="" width={32} height={32} loading="lazy" decoding="async" className="size-8 shrink-0 object-contain" />
+                  ) : null}
+                  <span className="leading-tight">
+                    <span className="block text-[0.8125rem] font-semibold text-cream">{g.label}</span>
+                    <span className="block text-xs text-dust">{t("ฝาก QR เข้าอัตโนมัติ")}</span>
+                  </span>
+                </li>
+              ),
+            )}
           </ul>
         ) : null}
         <ul aria-label={t("ธนาคารที่รองรับ")} className="mt-3 grid grid-cols-7 gap-x-1.5 gap-y-2">

@@ -6,6 +6,7 @@ import { numberRequest } from "@/server/request-refs";
 import { fail, promotionProblem, type Fail } from "@/server/finance";
 import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { gatewayById, gatewaysForMember, type Gateway } from "@/server/payments/gateways";
+import { memberChannels, siteAccountOf } from "@/server/payments/channels";
 import { providerOf, type CreateOutcome, type Payin, type Provider } from "@/server/payments/providers";
 import { imageSrc } from "@/lib/media-ref";
 
@@ -47,10 +48,14 @@ function limitsOf(gw: Gateway, provider: Provider) {
   return { min, max: Math.max(min, max) };
 }
 
-/** The gateway this member pays through (first choice), when there is one they may use. */
+/**
+ * The gateway this member pays through (first choice), when there is one they may use. One whose channels staff
+ * set (abateleg's ABA and Woori accounts) is usable only while one of them is shown and ready.
+ */
 async function gatewayFor(phone: string | null): Promise<{ gw: Gateway; provider: Provider } | null> {
   const gw = (await tolerateMissingTable(() => gatewaysForMember(phone), []))[0];
   const provider = gw ? providerOf(gw.provider) : null;
+  if (gw && gw.channels.length > 0 && memberChannels(gw.channels).length === 0) return null;
   return gw?.creds && provider ? { gw, provider } : null;
 }
 
@@ -59,6 +64,9 @@ export function gatewayLogoSrc(provider: Provider | null, logo: string | null): 
   return imageSrc(logo, 96) ?? (provider ? `/gateways/${provider.logo}` : null);
 }
 
+/** The provider's name drawn as a picture (zerogatepayKH), for where there is room; null when it has none. */
+export const gatewayWordmarkSrc = (provider: Provider | null): string | null => (provider?.wordmark ? `/gateways/${provider.wordmark}` : null);
+
 /** The logo of the gateway a deposit was made through (it may not be the one offered now). */
 export async function gatewayLogoOf(gatewayId: number): Promise<string | null> {
   const gw = await tolerateMissingTable(() => gatewayById(gatewayId), null);
@@ -66,18 +74,28 @@ export async function gatewayLogoOf(gatewayId: number): Promise<string | null> {
 }
 
 export type DepositOptions = {
-  /** limits in satang; logo: what the QR choice shows */
-  gateway: { min: number; max: number; logo: string | null } | null;
+  /**
+   * limits in satang; logo: what the QR choice shows; wordmark: the gateway's name as a picture, under the form;
+   * channels: the banks members pick between (ABA, Woori)
+   */
+  gateway: { min: number; max: number; logo: string | null; wordmark: string | null; channels: { bank: string }[] } | null;
   /** the bank of the site's account members transfer to (its logo marks the bank-transfer choice) */
   bank: { code: string } | null;
 };
 
-/** How this member can deposit: through the gateway (KHQR, abateleg) only; no bank transfer with a slip. */
+/** How this member can deposit: through the gateway (KHQR by zerogatepayKH) only; no bank transfer with a slip. */
 export async function depositOptions(_userId: number, phone: string | null): Promise<DepositOptions> {
   const found = await gatewayFor(phone);
   const bank = null;
   return {
-    gateway: found ? { ...limitsOf(found.gw, found.provider), logo: gatewayLogoSrc(found.provider, found.gw.logo) } : null,
+    gateway: found
+      ? {
+          ...limitsOf(found.gw, found.provider),
+          logo: gatewayLogoSrc(found.provider, found.gw.logo),
+          wordmark: gatewayWordmarkSrc(found.provider),
+          channels: memberChannels(found.gw.channels).map((c) => ({ bank: c.bank })),
+        }
+      : null,
     bank,
   };
 }
@@ -103,7 +121,7 @@ function refusal(code: string): Fail {
 const SLOW = "หน้าชำระเงินตอบช้า กดชำระเงินอีกครั้ง";
 
 /** Point the deposit at an open payin (pay page and the gateway's expiry). */
-async function attach(depositId: number, payin: Payin, now: number): Promise<Ok | Fail> {
+async function attach(depositId: number, payin: Payin, now: number, gw: Gateway): Promise<Ok | Fail> {
   if (!payin.payUrl) return fail(SLOW);
   await run(
     "UPDATE deposits SET status = 'awaiting', note = NULL, gateway_txn_id = ?, gateway_status = ?, pay_url = ?, expires_at = ?, gateway_checked_at = ? WHERE id = ?",
@@ -114,6 +132,21 @@ async function attach(depositId: number, payin: Payin, now: number): Promise<Ok 
     now,
     depositId,
   );
+  // The bank the payment goes to (ABA, Woori), and the site bank account staff linked to that account of the
+  // gateway's: crediting the deposit adds to that account's balance (the back office's approveDeposit).
+  if (payin.account) {
+    const site = siteAccountOf(gw.channels, payin.account.id);
+    await tolerateMissingColumn(
+      () =>
+        run(
+          "UPDATE deposits SET gateway_channel = COALESCE(gateway_channel, ?), bank_account_id = COALESCE(bank_account_id, ?) WHERE id = ?",
+          payin.account!.bank.slice(0, 20),
+          site,
+          depositId,
+        ),
+      undefined,
+    );
+  }
   return { ok: true, id: depositId, payUrl: payin.payUrl };
 }
 
@@ -122,7 +155,7 @@ async function attach(depositId: number, payin: Payin, now: number): Promise<Ok 
  * removes it; an older row is closed instead.
  */
 async function settleCreate(userId: number, gw: Gateway, row: { id: number; fresh: boolean }, r: CreateOutcome, now: number): Promise<Ok | Fail> {
-  if (r.ok) return attach(row.id, r.payin, now);
+  if (r.ok) return attach(row.id, r.payin, now, gw);
   if (r.reason === "active") {
     // The payer already has an open payin. Ours (an earlier deposit, maybe cancelled here): carry on with it.
     const mine = await q1<{ id: number }>(
@@ -133,7 +166,7 @@ async function settleCreate(userId: number, gw: Gateway, row: { id: number; fres
       r.payin.ref,
     );
     if (mine && mine.id !== row.id) await drop(row, "มีรายการชำระเงินเดิมค้างอยู่");
-    if (mine && r.payin.state === "open") return attach(mine.id, r.payin, now);
+    if (mine && r.payin.state === "open") return attach(mine.id, r.payin, now, gw);
     if (!mine) await drop(row, "มีรายการชำระเงินอื่นค้างอยู่");
     return fail("มีรายการชำระเงินค้างอยู่ ชำระให้เสร็จหรือรอ 10 นาทีแล้วลองใหม่");
   }
@@ -162,7 +195,7 @@ async function resume(userId: number, d: OpenRow, payer: PayerAccount, returnUrl
   const found = await provider.getPayin(gw.creds, { txnId: d.gateway_txn_id, ref: d.gateway_ref });
   if (!found.ok) return fail(SLOW);
   if (found.payin) {
-    if (found.payin.state === "open") return attach(d.id, found.payin, now);
+    if (found.payin.state === "open") return attach(d.id, found.payin, now, gw);
     // Already over (paid, expired, …): the back office settles it within a minute.
     await run("UPDATE deposits SET gateway_checked_at = NULL WHERE id = ?", d.id);
     return fail("รายการนี้ปิดแล้ว ยอดเงินจะอัปเดตในอีกสักครู่");
@@ -186,6 +219,7 @@ export async function createGatewayDeposit(
   amount: number,
   promotionId: number | null,
   returnUrl: string | null,
+  channel: string | null = null,
   now = Date.now(),
 ): Promise<Ok | Fail> {
   const locked = await withLock(`wmg-gateway-deposit:${userId}`, async (): Promise<Ok | Fail> => {
@@ -217,6 +251,10 @@ export async function createGatewayDeposit(
       const problem = await promotionProblem(userId, promotionId, amount);
       if (problem) return problem;
     }
+    // A gateway with several banks (abateleg: ABA, Woori): the payment goes to the bank the member chose.
+    const channels = memberChannels(gw.channels);
+    const chosen = channels.length === 0 ? null : (channels.find((c) => c.bank === channel) ?? (channels.length === 1 && !channel ? channels[0] : null));
+    if (channels.length > 0 && !chosen) return fail("เลือกธนาคารที่จะโอนเข้าก่อน");
 
     // The row exists before any money can move; no transaction is held while the gateway answers.
     const ref = newRef(now);
@@ -247,6 +285,7 @@ export async function createGatewayDeposit(
       payer: { bankCode: bank_code, account: bank_account, name: bank_name },
       customerKey: `pm-${userId}`,
       returnUrl,
+      accountIds: chosen?.accountIds,
     });
     return settleCreate(userId, gw, { id: Number(id), fresh: true }, r, now);
   });

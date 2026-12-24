@@ -18,6 +18,32 @@ function searchTerms(search: string) {
   };
 }
 
+/**
+ * Notes both apps write with values in them ("คูปอง WELCOME", "เช็คอินวันที่ 3"), as the message key they were
+ * written from and its values, so the screen shows them in the member's language. Other notes are keys already.
+ */
+const NOTE_PATTERNS: [RegExp, string, string[]][] = [
+  [/^คูปอง (\S+)$/, "คูปอง {code}", ["code"]],
+  [/^โบนัสเลื่อนระดับ (.+)$/, "โบนัสเลื่อนระดับ {level}", ["level"]],
+  [/^รางวัลทัวร์นาเมนต์ อันดับ (\d+) สัปดาห์ (\S+)$/, "รางวัลทัวร์นาเมนต์ อันดับ {place} สัปดาห์ {week}", ["place", "week"]],
+  [/^คืนยอดเสียสุทธิสัปดาห์ (\S+) - (\S+)$/, "คืนยอดเสียสุทธิสัปดาห์ {from} - {to}", ["from", "to"]],
+  [/^ค่าแนะนำเพื่อนจากยอดเล่นวันที่ (\S+)$/, "ค่าแนะนำเพื่อนจากยอดเล่นวันที่ {day}", ["day"]],
+  [/^เช็คอินวันที่ (\d+)$/, "เช็คอินวันที่ {day}", ["day"]],
+  [/^ภารกิจรายวัน: ฝากเงินครบ ([\d,.]+) เครดิต$/, "ภารกิจรายวัน: ฝากเงินครบ {amount} เครดิต", ["amount"]],
+  [/^ภารกิจรายวัน: เล่นครบ ([\d,.]+) เครดิต$/, "ภารกิจรายวัน: เล่นครบ {amount} เครดิต", ["amount"]],
+  [/^ภารกิจรายวัน: หมุนกงล้อครบ (\d+) ครั้ง$/, "ภารกิจรายวัน: หมุนกงล้อครบ {n} ครั้ง", ["n"]],
+  [/^ชำระไม่สำเร็จ \((.+)\)$/, "ชำระไม่สำเร็จ ({status})", ["status"]],
+];
+
+export function noteOf(note: string | null | undefined): Pick<HistoryItem, "note" | "noteVars"> {
+  if (!note) return { note: null };
+  for (const [pattern, key, names] of NOTE_PATTERNS) {
+    const m = pattern.exec(note);
+    if (m) return { note: key, noteVars: Object.fromEntries(names.map((name, i) => [name, m[i + 1]])) };
+  }
+  return { note };
+}
+
 const empty = (item: Partial<HistoryItem> & Pick<HistoryItem, "id" | "at" | "kind" | "status">): HistoryItem => ({
   game: null,
   money: 0,
@@ -27,9 +53,9 @@ const empty = (item: Partial<HistoryItem> & Pick<HistoryItem, "id" | "at" | "kin
   bonus: 0,
   bank: null,
   byStaff: false,
-  note: null,
   doneAt: null,
   ...item,
+  ...noteOf(item.note),
 });
 
 const pageOf = (query: HistoryQuery, total: number, items: HistoryItem[]): HistoryPage => ({

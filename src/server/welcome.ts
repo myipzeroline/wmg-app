@@ -1,10 +1,11 @@
 import "server-only";
 import { uuidv7 } from "@/lib/uuid";
-import { q1, run, tolerateMissingTable, tx } from "@/server/db";
+import { q1, run, tolerateMissingTable } from "@/server/db";
 import type { Fail } from "@/server/finance";
 import { welcomeDone, welcomeEndsAt, welcomeOpen, type WelcomeFacts, type WelcomeSettings } from "@/server/rules/activities";
 import { getSettings } from "@/server/settings";
-import { move } from "@/server/wallet";
+import { giveCredit, guarded } from "@/server/credit-guard";
+import { boundFail } from "@/server/finance";
 
 /*
  * The welcome missions (the back office's /activities, server/rules/activities): within their first days a new
@@ -63,12 +64,19 @@ export async function claimWelcome(userId: number, now = Date.now()): Promise<We
   if (!welcomeOpen(w, Number(u.created_at), now)) return fail("ภารกิจต้อนรับหมดเวลาแล้ว");
   if (!welcomeDone(await welcomeFacts(userId, w.minDeposit))) return fail("ทำภารกิจให้ครบ 3 อย่างก่อน แล้วกดรับรางวัล");
   try {
-    await tx(async () => {
-      // The row first: a second claim fails on its key before any money moves
-      await run("INSERT INTO member_welcome (user_id, reward, claimed_at) VALUES (?, ?, ?)", userId, w.reward, now);
-      await move(userId, "balance", w.reward, "bonus", { ref: uuidv7(now), note: "ภารกิจต้อนรับสมาชิกใหม่", now });
-      if (w.turnoverX > 0) await run("UPDATE users SET turnover_required = turnover_required + ? WHERE id = ?", w.reward * w.turnoverX, userId);
-    });
+    // Under the credit guard's condition the reward waits: the member claims it once free.
+    const refused = await guarded(
+      userId,
+      async (guard) => {
+        if (guard.bound) return boundFail(guard);
+        // The row first: a second claim fails on its key before any money moves
+        await run("INSERT INTO member_welcome (user_id, reward, claimed_at) VALUES (?, ?, ?)", userId, w.reward, now);
+        await giveCredit(guard, userId, w.reward, "bonus", { ref: uuidv7(now), note: "ภารกิจต้อนรับสมาชิกใหม่", turnover: w.reward * Math.max(0, w.turnoverX), source: "activity" });
+        return null;
+      },
+      { now },
+    );
+    if (refused) return refused;
   } catch (error) {
     const errno = (error as { errno?: number }).errno;
     if (errno === 1062) return fail("คุณรับรางวัลภารกิจต้อนรับไปแล้ว");

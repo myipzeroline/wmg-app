@@ -26,7 +26,7 @@ const escape = (s: string) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-/** Lao, Khmer and English fetchers get the invitation in their language; everyone else in Thai. */
+/** English fetchers get the invitation in English; everyone else in Khmer. */
 function previewLocale(acceptLanguage: string | null): Locale {
   const first = acceptLanguage?.split(",")[0]?.trim().slice(0, 2).toLowerCase();
   return isLocale(first) ? first : DEFAULT_LOCALE;

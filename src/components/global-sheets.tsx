@@ -184,16 +184,17 @@ function AuthSheet() {
   );
 }
 
-type Values = { phone: string; password: string; referral: string };
-type FieldName = "phone" | "password" | "referral";
+type Values = { phone: string; password: string; referral: string; source: number | null };
+type FieldName = "phone" | "password" | "referral" | "source";
 
 /** Server refusals that come with a way forward in their popup. */
 const PHONE_TAKEN = "เบอร์นี้สมัครแล้ว กรุณาเข้าสู่ระบบ";
 const NEEDS_ADMIN = new Set(["ใส่รหัสผิดหลายครั้ง ลองใหม่ในอีก {n} นาที", "บัญชีนี้ถูกระงับ กรุณาติดต่อแอดมิน", "ปิดรับสมัครสมาชิกชั่วคราว กรุณาติดต่อแอดมิน", "ไม่สามารถสมัครด้วยเบอร์นี้ได้ กรุณาติดต่อแอดมิน"]);
 
 /** Returns Thai source messages; they are translated where they are shown. */
-function validate(mode: AuthMode, values: Values) {
+function validate(mode: AuthMode, values: Values, needSource: boolean) {
   const errors: Partial<Record<FieldName, string>> = {};
+  if (mode === "register" && needSource && values.source === null) errors.source = "เลือกว่ารู้จักเราจากที่ไหน";
   if (!values.phone) errors.phone = "กรอกเบอร์มือถือ";
   else if (!cambodianMobile(values.phone)) errors.phone = "กรอกเบอร์มือถือกัมพูชา 9–10 หลัก ขึ้นต้นด้วย 0 เช่น 012345678";
   if (!values.password) errors.password = "กรอกรหัสผ่าน";
@@ -216,15 +217,18 @@ function AuthForm({
   onForgot: () => void;
 }) {
   const { t } = useI18n();
-  const brandName = useSiteInfo()?.brand.name ?? SITE.name;
-  const [values, setValues] = useState<Values>({ phone: initialPhone, password: "", referral: "" });
+  const site = useSiteInfo();
+  const brandName = site?.brand.name ?? SITE.name;
+  const sources = site?.sources ?? [];
+  const needSource = sources.length > 0 && site?.sourceRequired !== false;
+  const [values, setValues] = useState<Values>({ phone: initialPhone, password: "", referral: "", source: null });
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [pending, setPending] = useState(false);
   // What the server said about one field (phone already registered, wrong password, unknown referral code), until it changes.
   const [serverError, setServerError] = useState<{ field: FieldName; message: string; vars?: Record<string, string | number> } | null>(null);
-  const ids = { phone: useId(), password: useId(), referral: useId() };
+  const ids = { phone: useId(), password: useId(), referral: useId(), source: useId() };
   const passwordRef = useRef<HTMLInputElement>(null);
 
   // A number typed before the sheet opened (the home page's sign-up field): the sheet opens on the password.
@@ -235,7 +239,7 @@ function AuthForm({
     return () => cancelAnimationFrame(frame);
   }, [initialPhone]);
 
-  const errors = validate(mode, values);
+  const errors = validate(mode, values, needSource);
   const errorFor = (field: FieldName) => {
     if (serverError?.field === field) return t(serverError.message, serverError.vars);
     const message = touched[field] || submitted ? errors[field] : undefined;
@@ -257,7 +261,7 @@ function AuthForm({
       // Typing again replaces what was wrong.
       if (input instanceof HTMLInputElement) input.select();
     };
-    const firstInvalid = (["phone", "password"] as const).find((field) => errors[field]);
+    const firstInvalid = (["phone", "password", "source"] as const).find((field) => errors[field]);
     if (firstInvalid) {
       // Said in a popup and under the field; closing the popup puts the cursor there.
       popup.error({ title, message: t(errors[firstInvalid]!), onClose: focus(firstInvalid) });
@@ -266,10 +270,10 @@ function AuthForm({
     setPending(true);
     try {
       const r = register
-        ? await registerAction({ phone: values.phone, password: values.password, referral: values.referral })
+        ? await registerAction({ phone: values.phone, password: values.password, referral: values.referral, source: values.source })
         : await loginAction({ phone: values.phone, password: values.password });
       if (!r.ok) {
-        const field = r.field === "phone" || r.field === "password" || r.field === "referral" ? r.field : null;
+        const field = r.field === "phone" || r.field === "password" || r.field === "referral" || r.field === "source" ? r.field : null;
         // Also kept under its field until it is edited.
         if (field) setServerError({ field, message: r.message, vars: r.vars });
         popup.error({
@@ -293,6 +297,14 @@ function AuthForm({
           title: t("ยินดีต้อนรับสู่ {name}", { name: brandName }),
           message: t("บัญชีพร้อมแล้ว เข้าเล่นได้ทุกค่ายทันที"),
           action: { label: t("ฝากเงินเลย"), href: "/wallet" },
+        });
+      } else if (r.member?.mustChangePassword) {
+        // Signed up by staff: their first stop is a password of their own.
+        popup.success({
+          mood: "happy",
+          title: t("เข้าสู่ระบบสำเร็จ"),
+          message: t("รหัสผ่านนี้พนักงานตั้งให้ ตั้งรหัสผ่านของคุณเองก่อนเริ่มเล่น"),
+          action: { label: t("ตั้งรหัสผ่านใหม่"), href: walletHref("account") },
         });
       } else {
         popup.success({
@@ -390,6 +402,28 @@ function AuthForm({
               />
             </div>
           </Field>
+        ) : null}
+
+        {register && sources.length > 0 ? (
+          <fieldset aria-describedby={errorFor("source") ? `${ids.source}-error` : undefined}>
+            <legend className="mb-1.5 block text-[0.9375rem] font-medium text-cream">
+              {needSource ? t("รู้จักเราจากที่ไหน") : t("รู้จักเราจากที่ไหน (ไม่บังคับ)")}
+            </legend>
+            <div id={ids.source} tabIndex={-1} className="flex flex-wrap gap-2">
+              {sources.map((x) => (
+                <button
+                  key={x.id}
+                  type="button"
+                  aria-pressed={values.source === x.id}
+                  onClick={() => edit("source", { source: values.source === x.id ? null : x.id })}
+                  className={cx("btn min-h-11 px-4 text-sm", values.source === x.id ? "btn-gold" : "btn-outline")}
+                >
+                  {x.name}
+                </button>
+              ))}
+            </div>
+            <FieldError id={`${ids.source}-error`} message={errorFor("source")} />
+          </fieldset>
         ) : null}
 
         {/* The sheet's one call to action, the main button's orange like the header's sign-up */}

@@ -238,7 +238,7 @@ export type HistoryViewProps = {
 export function HistoryView({ tab, filter, range, typed, page, result, waiting, failed, narrowed, listRef, onTab, onFilter, onRange, onType, onClear, onRetry, onPage }: HistoryViewProps) {
   const { t, href, locale } = useI18n();
   const titleId = useId();
-  const date = new Intl.DateTimeFormat(locale === "th" ? "th-TH" : locale, { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
@@ -404,7 +404,7 @@ function Entry({ tab, item, when, doneWhen }: { tab: HistoryTab; item: HistoryIt
   if (item.kind === "cashback_earn") facts.push({ label: t("เข้ากระเป๋า"), value: t("เงินคืน (กดรับได้ที่แท็บรางวัล)") });
   if (item.kind === "aff_earn") facts.push({ label: t("เข้ากระเป๋า"), value: t("ค่าแนะนำ (กดรับได้ที่แท็บรางวัล)") });
   if (doneWhen && item.status !== "pending") facts.push({ label: item.kind === "withdraw" && item.status === "done" ? t("โอนเมื่อ") : t("เสร็จเมื่อ"), value: doneWhen });
-  if (item.note) facts.push({ label: item.status === "failed" ? t("เหตุผล") : t("รายละเอียด"), value: t(item.note) });
+  if (item.note) facts.push({ label: item.status === "failed" ? t("เหตุผล") : t("รายละเอียด"), value: t(item.note, item.noteVars) });
 
   return (
     <li>

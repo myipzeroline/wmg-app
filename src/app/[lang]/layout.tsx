@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Anuphan, Kanit, Kantumruy_Pro, Noto_Sans_Lao_Looped } from "next/font/google";
+import { Anuphan, Kanit, Kantumruy_Pro } from "next/font/google";
 import { AppHeader } from "@/components/app-header";
 import { AppToaster } from "@/components/app-toaster";
 import { GamePopupHost } from "@/components/game-popup";
@@ -45,15 +45,13 @@ const kanit = Kanit({
 });
 
 /*
- * Lao and Khmer faces sit behind Anuphan and Kanit in the font stacks. Their @font-face rules carry a
- * unicode-range, so a phone only downloads them when Lao or Khmer text is on screen: no preload.
- * Looped Lao reads like the Phetsarath/Saysettha faces Lao readers know; Kantumruy Pro is the Khmer
- * text face Cambodian phones show every day.
+ * The Khmer face sits behind Anuphan and Kanit (which set the Latin letters and figures) in the font stacks.
+ * Kantumruy Pro is the Khmer text face Cambodian phones show every day; Khmer is the site's first language,
+ * so it is preloaded.
  */
-const laoText = Noto_Sans_Lao_Looped({ subsets: ["lao"], variable: "--font-lao", display: "swap", preload: false });
-const khmerText = Kantumruy_Pro({ subsets: ["khmer"], variable: "--font-khmer", display: "swap", preload: false });
+const khmerText = Kantumruy_Pro({ subsets: ["khmer"], variable: "--font-khmer", display: "swap" });
 
-const fontVariables = [anuphan, kanit, laoText, khmerText].map((font) => font.variable).join(" ");
+const fontVariables = [anuphan, kanit, khmerText].map((font) => font.variable).join(" ");
 
 export async function generateStaticParams() {
   return LOCALES.map((lang) => ({ lang }));

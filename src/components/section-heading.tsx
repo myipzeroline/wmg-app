@@ -16,7 +16,7 @@ export function SectionHeading({ id, children, aside, art, className }: SectionH
   return (
     <div className={cx("signboard", className)}>
       <div className="min-w-0">
-        <h2 id={id} className="font-display text-[1.5rem] leading-tight text-balance text-cream [&:lang(km)]:leading-[1.45] [&:lang(lo)]:leading-[1.45]">
+        <h2 id={id} className="font-display text-[1.5rem] leading-tight text-balance text-cream [&:lang(km)]:leading-[1.45]">
           {children}
         </h2>
         {aside ? <div className="mt-1 leading-snug">{aside}</div> : null}

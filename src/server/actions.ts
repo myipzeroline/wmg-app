@@ -12,6 +12,7 @@ import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { memberState, reviewWait, type MemberState } from "@/server/member";
 import { FAVORITES_MAX, myGames, recordPlay, setFavorite } from "@/server/member-games";
 import { claimWelcome } from "@/server/welcome";
+import { releaseHeld } from "@/server/credit-guard";
 import { birthDateOk } from "@/lib/promo-rules";
 import { historyPage } from "@/server/history";
 import { historyQuery, type HistoryPage } from "@/lib/history";
@@ -22,13 +23,15 @@ import { getSettings } from "@/server/settings";
 import { saveSlip } from "@/server/uploads";
 import { q1, run, tolerateMissingColumn } from "@/server/db";
 import { cancelGatewayDeposit, createGatewayDeposit, depositStatus } from "@/server/gateway-deposits";
-import { isLocale } from "@/i18n/config";
+import { DEFAULT_LOCALE, isLocale } from "@/i18n/config";
 import { cleanSubscription, dropDevice, pushPublicKey, saveDevice } from "@/server/push";
 import { SITE } from "@/lib/site";
 import { isTransferGameId, MIN_MOVE_BAHT, parseMoveBaht, readTransferGames } from "@/lib/transfer-games";
 import { PRODUCT_NAME, type TransferProduct } from "@/server/transfer-api";
 import { balancesOf, ensureAccount, moveIn, moveOut, passwordOf, setPassword, type MoveError } from "@/server/transfer-games";
 import { cambodianMobile } from "@/lib/phone";
+import { getLocale } from "@/i18n/server";
+import { getSiteInfo } from "@/server/public";
 
 /**
  * Everything the member site's screens do. Messages are Thai source text with their values; the
@@ -68,7 +71,7 @@ async function signIn(userId: number, ip: string | null, userAgent: string | nul
   await setSessionCookie(session.token, session.expiresAt);
 }
 
-export async function registerAction(input: { phone: string; password: string; referral?: string }): Promise<Result> {
+export async function registerAction(input: { phone: string; password: string; referral?: string; source?: number | null }): Promise<Result> {
   const phone = cambodianMobile(input?.phone) ?? "";
   const password = String(input?.password ?? "");
   if (!phone) return no("กรอกเบอร์มือถือกัมพูชา 9–10 หลัก ขึ้นต้นด้วย 0 เช่น 012345678", undefined, "phone");
@@ -84,7 +87,12 @@ export async function registerAction(input: { phone: string; password: string; r
     return no("ไม่พบรหัสผู้แนะนำนี้ ตรวจสอบอีกครั้ง หรือเว้นว่างไว้", undefined, "referral");
   }
   const referral = typed || (await cookies()).get(REF_COOKIE)?.value || null;
-  const r = await registerMember({ phone, password, refCode: referral });
+  // Where they heard of the site: one of the sources staff keep, required while staff ask for one and there are any.
+  const sourceId = Number.isInteger(input?.source) && Number(input?.source) > 0 ? Number(input?.source) : null;
+  const sources = (await getSiteInfo(await getLocale()))?.sources ?? [];
+  if (sourceId !== null && !sources.some((x) => x.id === sourceId)) return no("ตัวเลือกนี้ใช้ไม่ได้แล้ว เลือกอีกครั้ง", undefined, "source");
+  if (sourceId === null && site.sourceRequired !== false && sources.length > 0) return no("เลือกว่ารู้จักเราจากที่ไหน", undefined, "source");
+  const r = await registerMember({ phone, password, refCode: referral, sourceId });
   if (!r.ok) {
     return r.error === "phoneTaken"
       ? no("เบอร์นี้สมัครแล้ว กรุณาเข้าสู่ระบบ", undefined, "phone")
@@ -141,7 +149,7 @@ export async function savePushAction(input: { subscription: unknown; locale: str
   if (!limitLocal(`push:${userId}`, 20, 60 * 60_000).ok) return no("ลองบ่อยเกินไป รอสักครู่");
   const sub = cleanSubscription(input.subscription);
   if (!sub) return no("เปิดแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง");
-  const saved = await saveDevice(userId, sub, isLocale(input.locale) ? input.locale : "th", (await clientInfo()).userAgent);
+  const saved = await saveDevice(userId, sub, isLocale(input.locale) ? input.locale : DEFAULT_LOCALE, (await clientInfo()).userAgent);
   return saved ? { ok: true, message: "เปิดแจ้งเตือนแล้ว" } : no("ยังเปิดแจ้งเตือนไม่ได้ในตอนนี้");
 }
 
@@ -200,7 +208,7 @@ export async function launchGameAction(input: { productId: string; gameCode: str
   if (user?.status !== "active") return no("บัญชีนี้ยังเข้าเล่นไม่ได้ในตอนนี้ กรุณาติดต่อแอดมิน");
   if (await memberBlocked(userId)) return no(BLOCKED_MESSAGE);
   const client = await clientInfo();
-  const lang = isLocale(input?.lang) ? input.lang : "th";
+  const lang = isLocale(input?.lang) ? input.lang : DEFAULT_LOCALE;
   const r = await launchGame(userId, productId, code, /Mobi|Android|iPhone|iPad/i.test(client.userAgent ?? ""), lang);
   if (r.ok) {
     // To the front of the member's "played last" on the home page (never in the way of the game itself)
@@ -297,12 +305,19 @@ export async function cancelDepositAction(depositId: number): Promise<Result> {
 function walletReturnUrl(lang: unknown): string | null {
   const base = SITE.url.replace(/\/+$/, "");
   if (!base.startsWith("https://")) return null;
-  const prefix = isLocale(lang) && lang !== "th" ? `/${lang}` : "";
+  const prefix = isLocale(lang) && lang !== DEFAULT_LOCALE ? `/${lang}` : "";
   return `${base}${prefix}/wallet#deposit`;
 }
 
 /** Start a QR deposit (or carry on with the open one) and get the payment gateway's page to send the member to. */
-export async function createGatewayDepositAction(input: { amount: number | string; promotionId?: number | null; lang?: string; accepted: boolean }): Promise<Result<{ payUrl: string }>> {
+export async function createGatewayDepositAction(input: {
+  amount: number | string;
+  promotionId?: number | null;
+  lang?: string;
+  accepted: boolean;
+  /** the bank the member pays into, for a gateway with several (abateleg: "ABA", "WOORI") */
+  channel?: string | null;
+}): Promise<Result<{ payUrl: string }>> {
   const userId = await member();
   if (!userId) return signInFirst;
   // The gateway credits nothing paid against its conditions (other account, other amount, late, repeated):
@@ -312,7 +327,8 @@ export async function createGatewayDepositAction(input: { amount: number | strin
   if (!limit.ok) return no("ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่");
   const promotionId = Number.isInteger(input?.promotionId) && Number(input.promotionId) > 0 ? Number(input.promotionId) : null;
   const cents = centsOfDollarText(String(input?.amount ?? ""));
-  const r = await createGatewayDeposit(userId, cents === null ? -1 : unitsOfCents(cents), promotionId, walletReturnUrl(input?.lang));
+  const channel = typeof input?.channel === "string" && /^[A-Z]{2,20}$/.test(input.channel) ? input.channel : null;
+  const r = await createGatewayDeposit(userId, cents === null ? -1 : unitsOfCents(cents), promotionId, walletReturnUrl(input?.lang), channel);
   if (!r.ok) return r;
   return { ok: true, data: { payUrl: r.payUrl }, member: await memberState(userId) };
 }
@@ -358,6 +374,25 @@ export async function claimAction(from: "cashback" | "affiliate"): Promise<Resul
     vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) },
     member: await fresh(userId),
   };
+}
+
+/**
+ * "เติมเครดิต": the credit held for the member while they were under the credit guard's condition (deposits, prizes)
+ * into their main balance, once they are free of it (their credit under the line).
+ */
+export async function topUpHeldAction(): Promise<Result> {
+  const userId = await member();
+  if (!userId) return signInFirst;
+  if (!limitLocal(`topup:${userId}`, 10, 60_000).ok) return no("ลองบ่อยเกินไป รอสักครู่");
+  const r = await releaseHeld(userId);
+  const credits = (units: number) => (units / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (!r.ok) {
+    // The screen reads the member's state again after a refusal: the card shows where they stand.
+    if (r.error === "none") return no("ไม่มีเครดิตรอเติม");
+    if (r.credit === null) return no("ตรวจเครดิตในเกม Pussy888 / 918Kiss ไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง");
+    return no("ยังเติมไม่ได้ ต้องมีเครดิตเหลือน้อยกว่า {line} เครดิตก่อน (ตอนนี้ {credit} เครดิต)", { line: credits(r.line), credit: credits(r.credit) });
+  }
+  return { ok: true, message: "เติมเครดิต {amount} เครดิตเข้ายูสแล้ว", vars: { amount: credits(r.amount) }, member: await fresh(userId) };
 }
 
 export async function voucherAction(code: string): Promise<Result> {

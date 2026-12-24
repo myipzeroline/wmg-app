@@ -221,7 +221,10 @@ export type RegisterResult = { ok: true; userId: number } | { ok: false; error: 
  * A new member: phone and password now; name and bank account when they first withdraw. A referral
  * code links them under the member who invited them (and that member's own referrer, two levels).
  */
-export async function registerMember(input: { phone: string; password: string; refCode: string | null }, now = Date.now()): Promise<RegisterResult> {
+export async function registerMember(
+  input: { phone: string; password: string; refCode: string | null; sourceId?: number | null },
+  now = Date.now(),
+): Promise<RegisterResult> {
   if (await q1("SELECT 1 FROM users WHERE phone = ?", input.phone)) return { ok: false, error: "phoneTaken" };
   if (await isBlocked({ phone: input.phone, bankCode: null, bankAccount: null, name: null, bankName: null })) return { ok: false, error: "blocked" };
   const upline = input.refCode
@@ -232,17 +235,22 @@ export async function registerMember(input: { phone: string; password: string; r
     : undefined;
   const passwordHash = await hashPassword(input.password);
   try {
-    const userId = (
-      await run(
-        `INSERT INTO users (phone, password_hash, name, ref_code, upline1_id, upline2_id, created_at)
-         VALUES (?, ?, '', ?, ?, ?, ?)`,
+    const refCode = await newRefCode();
+    const insert = (withSource: boolean) =>
+      run(
+        `INSERT INTO users (phone, password_hash, name, ref_code, upline1_id, upline2_id, created_at${withSource ? ", signup_source_id" : ""})
+         VALUES (?, ?, '', ?, ?, ?, ?${withSource ? ", ?" : ""})`,
         input.phone,
         passwordHash,
-        await newRefCode(),
+        refCode,
         upline?.id ?? null,
         upline?.upline1_id ?? null,
         now,
-      )
+        ...(withSource ? [input.sourceId ?? null] : []),
+      );
+    // The source column comes with the back office's migration 38: before it, the member signs up without one.
+    const userId = (
+      await insert(input.sourceId != null).catch((error: { errno?: number }) => (error?.errno === 1054 && input.sourceId != null ? insert(false) : Promise.reject(error)))
     ).lastId;
     return { ok: true, userId };
   } catch (error) {

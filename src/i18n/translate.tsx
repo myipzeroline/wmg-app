@@ -1,8 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * Messages are keyed by the Thai source text, so Thai needs no file and any missing entry
- * falls back to Thai. Placeholders look like {name}.
+ * Messages are keyed by the Thai source text the code is written in; the site speaks Khmer and English
+ * (messages/km.ts, messages/en.ts), so every key needs both: a missing entry would show the Thai.
+ * Placeholders look like {name}.
  */
 export type Messages = Readonly<Record<string, string>>;
 export type Vars = Readonly<Record<string, string | number>>;

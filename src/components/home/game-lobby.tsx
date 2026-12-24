@@ -366,7 +366,7 @@ export function GameLobby({ providers, picks, shelves }: { providers: LobbyProvi
               {/* The chosen kind's card, lit in its own hue, with its piece on the right; it slides in on a change */}
               <div key={tab} style={tint(tab)} className="kind-card mt-3 flex min-h-[6.5rem] items-center justify-between gap-3 overflow-hidden py-4 pr-3 pl-5">
                 <div className="min-w-0">
-                  <p className="font-display text-[1.75rem] leading-tight text-cream [&:lang(km)]:leading-[1.45] [&:lang(lo)]:leading-[1.45]">{t(TABS[tab].label)}</p>
+                  <p className="font-display text-[1.75rem] leading-tight text-cream [&:lang(km)]:leading-[1.45]">{t(TABS[tab].label)}</p>
                   <p className="mt-1 text-sm text-mist tabular-nums">{t("{providers} ค่าย · {games} เกมส์", { providers: list.length, games: tabGames.toLocaleString("en-US") })}</p>
                 </div>
                 <span className="kind-seal" aria-hidden>

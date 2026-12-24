@@ -1,5 +1,5 @@
 import { SITE } from "@/lib/site";
-import { isLocale, localizePath } from "@/i18n/config";
+import { DEFAULT_LOCALE, isLocale, localizePath } from "@/i18n/config";
 
 /**
  * Where a game's own exit button leads (the callback address the game is opened with). Games play in a
@@ -8,7 +8,7 @@ import { isLocale, localizePath } from "@/i18n/config";
  */
 export function GET(request: Request) {
   const lang = new URL(request.url).searchParams.get("lang");
-  const home = localizePath(isLocale(lang) ? lang : "th", "/");
+  const home = localizePath(isLocale(lang) ? lang : DEFAULT_LOCALE, "/");
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${SITE.name}</title></head>
 <body style="background:#100b20">
 <script>(function(){var home=${JSON.stringify(home)};window.close();setTimeout(function(){location.replace(home)},300);})();</script>

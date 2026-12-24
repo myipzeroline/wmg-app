@@ -48,7 +48,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Words to break a line between, in any of the site's languages (Thai, Lao and Khmer have no spaces). */
+/** Words to break a line between, in any of the site's languages (Khmer, like Thai, has no spaces). */
 function words(text: string): string[] {
   const Segmenter = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter })
     .Segmenter;
@@ -221,7 +221,7 @@ function place(
   ctx.restore();
 }
 
-/** Everything the card writes, in the faces it writes them in, ready before drawing (Lao and Khmer load on demand). */
+/** Everything the card writes, in the faces it writes them in, ready before drawing (fonts may load on demand). */
 async function fontsReady(input: InviteCardInput) {
   const display = [input.headline, input.code ?? "", input.cta ?? ""].join(" ");
   const sans = [input.sub, input.codeLabel ?? "", input.site ?? ""].join(" ");

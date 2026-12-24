@@ -17,6 +17,7 @@ import {
   KeyRound,
   Landmark,
   LoaderCircle,
+  LockKeyhole,
   QrCode,
   ShieldCheck,
   Ticket,
@@ -323,7 +324,7 @@ export function WalletScreen({ promotions }: { promotions: Promotion[] }) {
         "account",
         <div className="flex flex-col gap-4">
           <BirthdayCard member={member} />
-          <PasswordCard />
+          <PasswordCard mustChange={member.mustChangePassword} />
         </div>,
       )}
     </div>
@@ -434,6 +435,17 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
   return (
     <Panel>
       <div className="flex flex-col gap-4">
+        {/* Under the credit guard's condition a deposit waits as held credit: said before the member pays */}
+        {member.guard?.condition ? (
+          <p className="flex items-start gap-2 rounded-2xl border border-gold-700/60 bg-velvet-950 p-3 text-sm leading-snug text-mist">
+            <LockKeyhole className="mt-0.5 size-4 shrink-0 text-gold-400" aria-hidden />
+            <span className="text-pretty">
+              {t("คุณติดเงื่อนไขอยู่: ยอดฝากจะเข้า “เครดิตรอเติม” ที่หน้าแรก กดเติมได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต", {
+                line: (member.guard.line / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }),
+              })}
+            </span>
+          </p>
+        ) : null}
         {options.gateway && options.bank ? <MethodPicker value={method} onChange={setPicked} qrLogo={options.gateway.logo} bankCode={options.bank.code} /> : null}
         {method === "gateway" && options.gateway ? (
           <QrDepositForm member={member} limits={options.gateway} amount={amount} setAmount={setAmount} promotionId={promotionId} promoPicker={promoPicker} busy={busy} run={run} />
@@ -700,7 +712,7 @@ function QrDepositForm({
   run,
 }: {
   member: Member;
-  limits: { min: number; max: number };
+  limits: { min: number; max: number; wordmark?: string | null; channels?: { bank: string }[] };
   amount: string;
   setAmount: (v: string) => void;
   promotionId: number | null;
@@ -709,6 +721,9 @@ function QrDepositForm({
   run: ReturnType<typeof useRun>["run"];
 }) {
   const { t, locale } = useI18n();
+  const channels = limits.channels ?? [];
+  // The bank the money goes to (ABA or Woori); any bank's app can pay its KHQR.
+  const [channel, setChannel] = useState<string | null>(channels[0]?.bank ?? null);
   const [accepted, setAccepted] = useState(false);
   const [missing, setMissing] = useState(false);
   const min = centsOfUnits(limits.min) / 100;
@@ -729,11 +744,30 @@ function QrDepositForm({
       setMissing(true);
       return;
     }
-    void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, accepted }), (r) => window.location.assign(r.data.payUrl));
+    void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, accepted, channel }), (r) => window.location.assign(r.data.payUrl));
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
+      {channels.length > 1 ? (
+        <div role="group" aria-label={t("เลือกธนาคารที่จะโอนเข้า")} className="flex flex-col gap-1.5">
+          <p className="text-sm font-medium text-cream">{t("เลือกธนาคารที่จะโอนเข้า")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {channels.map((c) => (
+              <button
+                key={c.bank}
+                type="button"
+                aria-pressed={channel === c.bank}
+                onClick={() => setChannel(c.bank)}
+                className="game-tab flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-velvet-900 px-3 text-sm font-semibold"
+              >
+                <BankLogo code={c.bank.toLowerCase()} size={28} />
+                {t(BANK_NAMES[c.bank.toLowerCase()] ?? c.bank)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-center gap-3 rounded-2xl bg-velvet-950 p-3 text-sm">
         <BankLogo code={member.bank.code} size={36} />
         <div className="min-w-0">
@@ -770,6 +804,15 @@ function QrDepositForm({
         {/* The amount on the button: one last look before paying. */}
         {ready ? t("ชำระ ${amount} ด้วย KHQR", { amount: usd(units) }) : t("ชำระเงินด้วย QR")}
       </button>
+      {limits.wordmark ? (
+        <p className="flex items-center justify-center gap-2 text-xs text-dust">
+          {t("ชำระเงินปลอดภัยผ่าน")}
+          <span className="rounded-md bg-white px-2 py-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={limits.wordmark} alt="zerogatepayKH" width={110} height={26} className="h-[1.125rem] w-auto" />
+          </span>
+        </p>
+      ) : null}
       <ul className="flex flex-col gap-1 text-xs text-dust">
         <li>{t("สแกน KHQR ด้วยแอปธนาคารใดก็ได้ เครดิตเข้าเองทันทีที่ชำระสำเร็จ: $1 = {rate} เครดิต", { rate: CREDITS_PER_DOLLAR })}</li>
         <li>{t("ฝากได้ครั้งละ ${min} ถึง ${max}", { min: usd(limits.min), max: usd(limits.max) })}</li>
@@ -1156,7 +1199,7 @@ function GameCreditNote({ member }: { member: Member }) {
 function WithdrawCard({ member }: { member: Member }) {
   const { t, locale, href } = useI18n();
   const withdrawErrorId = useId();
-  const shortDate = new Intl.DateTimeFormat(locale === "th" ? "th-TH" : locale, { day: "numeric", month: "short" });
+  const shortDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const site = useSiteInfo();
   const { busy, run } = useRun();
   const [amount, setAmount] = useState("");
@@ -1513,7 +1556,7 @@ function BirthdayCard({ member }: { member: Member }) {
   // The youngest a member may be: 18 today (the server checks it again)
   const latest = new Date(Date.UTC(today.getFullYear() - 18, today.getMonth(), today.getDate())).toISOString().slice(0, 10);
   const shown = member.birthday
-    ? new Intl.DateTimeFormat(locale === "th" ? "th-TH" : locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${member.birthday.date}T00:00:00Z`))
+    ? new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${member.birthday.date}T00:00:00Z`))
     : null;
   return (
     <Card icon={<Cake className="size-5" aria-hidden />} title={t("วันเกิด")}>
@@ -1550,13 +1593,19 @@ function BirthdayCard({ member }: { member: Member }) {
   );
 }
 
-function PasswordCard() {
+function PasswordCard({ mustChange }: { mustChange: boolean }) {
   const { t } = useI18n();
   const { busy, run } = useRun();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   return (
     <Card icon={<KeyRound className="size-5" aria-hidden />} title={t("เปลี่ยนรหัสผ่านเว็บ")}>
+      {mustChange ? (
+        // A member staff signed up: the password they were given is one staff know.
+        <p className="mb-3 rounded-xl bg-gold-700/20 px-3.5 py-3 text-sm font-medium text-gold-200">
+          {t("พนักงานตั้งรหัสผ่านนี้ให้ ตั้งรหัสผ่านของคุณเองเพื่อความปลอดภัย ใส่รหัสที่ได้รับเป็นรหัสผ่านปัจจุบัน")}
+        </p>
+      ) : null}
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {

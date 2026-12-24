@@ -1183,7 +1183,7 @@ const messages: Messages = {
   "วันเกิดไม่ถูกต้อง ต้องมีอายุ 18 ปีขึ้นไป": "That birthday isn't valid: you must be 18 or older",
   "ยังบันทึกวันเกิดไม่ได้ในตอนนี้ กรุณาลองใหม่ภายหลัง": "Your birthday can't be saved right now. Please try again later.",
   "คุณกรอกวันเกิดไว้แล้ว ถ้าต้องการแก้ กรุณาติดต่อแอดมิน": "Your birthday is already saved. To change it, contact support.",
-  // KHQR deposits (abateleg) and dollar withdrawals
+  // KHQR deposits (zerogatepayKH) and dollar withdrawals
   "ขั้นต่ำ ${min}": "At least ${min}",
   "บัญชีรับเงินถอนของคุณ": "Your account for withdrawals",
   "ได้ {credits} เครดิต": "You get {credits} credits",
@@ -1194,6 +1194,61 @@ const messages: Messages = {
   "ฝากเงินผ่าน KHQR เท่านั้น": "Deposits are by KHQR only",
   // amounts in credits
   "{amount} เครดิต": "{amount} credits",
+  // sign-up sources and members signed up by staff
+  "เลือกว่ารู้จักเราจากที่ไหน": "Tell us where you heard of us",
+  "ตัวเลือกนี้ใช้ไม่ได้แล้ว เลือกอีกครั้ง": "That choice is no longer available. Pick again.",
+  "รู้จักเราจากที่ไหน": "Where did you hear of us?",
+  "รู้จักเราจากที่ไหน (ไม่บังคับ)": "Where did you hear of us? (optional)",
+  "พนักงานตั้งรหัสผ่านนี้ให้ ตั้งรหัสผ่านของคุณเองเพื่อความปลอดภัย ใส่รหัสที่ได้รับเป็นรหัสผ่านปัจจุบัน": "Our staff set this password for you. For your safety, set one of your own: enter the one you were given as the current password.",
+  "รหัสผ่านนี้พนักงานตั้งให้ ตั้งรหัสผ่านของคุณเองก่อนเริ่มเล่น": "Our staff set this password. Set one of your own before you play.",
+  // deposit channels (ABA, Woori)
+  "เลือกธนาคารที่จะโอนเข้า": "Pick the bank to pay into",
+  "เลือกธนาคารที่จะโอนเข้าก่อน": "Pick the bank to pay into first",
+  // notes the apps write on deposits and the ledger, shown in history (server/history.ts)
+  "ครบทุกสนาม จบในเว็บเดียว สล็อต คาสิโน กีฬา ยิงปลา บัญชีเดียวเล่นได้ทุกค่าย สมัครด้วยเบอร์มือถือ": "Every game in one site: slots, casino, sports and fishing. One account plays every provider. Sign up with your phone number.",
+  "ยกเลิกโดยสมาชิก": "Cancelled by you",
+  "หมดเวลาชำระ": "The time to pay ran out",
+  "สร้างรายการใหม่แทน": "Replaced by a new request",
+  "มีรายการชำระเงินเดิมค้างอยู่": "An earlier payment was still open",
+  "มีรายการชำระเงินอื่นค้างอยู่": "Another payment was still open",
+  "หมดเวลา (ตรวจสอบกับระบบชำระเงินไม่ได้)": "Timed out (the payment system could not be checked)",
+  "วงล้อนำโชค": "Lucky wheel",
+  "โอนเข้ากระเป๋าหลัก": "Moved to your main wallet",
+  "รับรายได้แนะนำเพื่อน": "Referral earnings claimed",
+  "ภารกิจรายวัน: เช็คอินวันนี้": "Daily mission: check in today",
+  "คูปอง {code}": "Coupon {code}",
+  "โบนัสเลื่อนระดับ {level}": "Level-up bonus: {level}",
+  "รางวัลทัวร์นาเมนต์ อันดับ {place} สัปดาห์ {week}": "Tournament prize: place {place}, week {week}",
+  "คืนยอดเสียสุทธิสัปดาห์ {from} - {to}": "Net-loss cashback, {from} - {to}",
+  "ค่าแนะนำเพื่อนจากยอดเล่นวันที่ {day}": "Referral earnings from friends' play on {day}",
+  "เช็คอินวันที่ {day}": "Check-in, day {day}",
+  "ภารกิจรายวัน: ฝากเงินครบ {amount} เครดิต": "Daily mission: deposit {amount} credits",
+  "ภารกิจรายวัน: เล่นครบ {amount} เครดิต": "Daily mission: play {amount} credits",
+  "ภารกิจรายวัน: หมุนกงล้อครบ {n} ครั้ง": "Daily mission: spin the wheel {n} times",
+  "ชำระไม่สำเร็จ ({status})": "Payment failed ({status})",
+  // the payment gateway's name under the QR deposit form (wallet-screen.tsx)
+  "ชำระเงินปลอดภัยผ่าน": "Secure payment by",
+  // the credit guard: held credit, conditions, refusals (server/credit-guard.ts, home wallet card, deposit screen)
+  "คุณติดเงื่อนไขอยู่ ต้องมีเครดิตเหลือน้อยกว่า {line} เครดิตก่อน จึงจะรับเครดิตเพิ่มได้ (ตอนนี้ {credit} เครดิต)": "You're under a condition: your credit must be under {line} credits before you can get more (now {credit} credits)",
+  "ตรวจเครดิตในเกม Pussy888 / 918Kiss ไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง": "Your Pussy888 / 918Kiss credit can't be checked right now. Please try again.",
+  "ไม่มีเครดิตรอเติม": "There is no credit on hold",
+  "ยังเติมไม่ได้ ต้องมีเครดิตเหลือน้อยกว่า {line} เครดิตก่อน (ตอนนี้ {credit} เครดิต)": "Not yet: your credit must be under {line} credits first (now {credit} credits)",
+  "เติมเครดิต {amount} เครดิตเข้ายูสแล้ว": "{amount} credits topped up into your account",
+  "ติดเงื่อนไขโปรโมชั่น": "Under a promotion's condition",
+  "ติดเงื่อนไขยอดเสียคืน": "Under a cashback condition",
+  "ติดเงื่อนไขกิจกรรม": "Under an activity's condition",
+  "ติดเงื่อนไขอยู่": "Under a condition",
+  "ยังเติมเครดิตไม่ได้": "Can't top up yet",
+  "เติมเครดิตแล้ว": "Credit topped up",
+  "พร้อมเล่นทุกค่าย": "Ready to play every provider",
+  "เครดิตรอเติม": "Credit on hold",
+  "เติมแล้วมีเทิร์น {amount} เครดิต": "Comes with {amount} credits of turnover",
+  "เติมเครดิต": "Top up",
+  "เติมได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต": "You can top it up once your credit is under {line} credits",
+  "ยอดฝากจะเข้าเครดิตรอเติม จนกว่าเครดิตเหลือน้อยกว่า {line} เครดิต": "Deposits wait as credit on hold until your credit is under {line} credits",
+  "คุณติดเงื่อนไขอยู่: ยอดฝากจะเข้า “เครดิตรอเติม” ที่หน้าแรก กดเติมได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต": "You're under a condition: deposits wait as “credit on hold” on the home page. Top it up once your credit is under {line} credits.",
+  // the ledger note of a held-credit top-up (server/credit-guard.ts)
+  "เติมเครดิตรอเติม": "Held credit topped up",
 };
 
 export default messages;

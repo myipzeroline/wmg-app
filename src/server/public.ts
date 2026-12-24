@@ -1,4 +1,5 @@
 import "server-only";
+import type { Locale } from "@/i18n/config";
 import { isBirthdayScope, timeWindow, type BirthdayScope } from "@/lib/promo-rules";
 import { pushPublicKey } from "./push";
 import { cacheLife, cacheTag } from "next/cache";
@@ -11,11 +12,12 @@ import { bahtPerCredit, reportsReady, transferReady } from "@/server/transfer-ap
 import { memberBanks } from "@/server/rules/banks";
 import { liveMissions, placings, tournamentWeek } from "@/server/rules/activities";
 import { providerOf } from "@/server/payments/providers";
-import { gatewayLogoSrc } from "@/server/gateway-deposits";
+import { gatewayLogoSrc, gatewayWordmarkSrc } from "@/server/gateway-deposits";
 import { parseTesters } from "@/server/payments/rules";
 import { interleave, liveNotes, mixNotes, noteText, quickness, tickerNotes } from "@/server/rules/ticker";
 import { hasContent, liveSlides, popupStamp, readLoginPopup, slideWords } from "@/server/rules/login-popup";
 import { maskMobile } from "@/lib/phone";
+import { readSourceI18n, sourceName } from "@/lib/signup-sources";
 
 /**
  * What every visitor sees, cached for a minute: banners, promotions, the site's contact details and
@@ -23,10 +25,13 @@ import { maskMobile } from "@/lib/phone";
  * back office; a change shows here within the cache time.
  */
 
-type Locale = "th" | "en" | "lo" | "km";
 type Texts = Record<string, Record<string, string>>;
 
-const pick = (i18n: Texts, locale: Locale, key: string, thai: string) => (locale !== "th" && i18n[locale]?.[key]?.trim()) || thai;
+/** Where a visitor's language has no text from staff: Khmer readers get the English before the main text. */
+const FALLBACK: Record<Locale, readonly Locale[]> = { km: ["km", "en"], en: ["en"] };
+
+/** Staff's text in the visitor's language (else its fallback), or the main text. */
+const pick = (i18n: Texts, locale: Locale, key: string, main: string) => FALLBACK[locale].map((l) => i18n[l]?.[key]?.trim()).find(Boolean) || main;
 
 export interface Banner {
   id: number;
@@ -145,8 +150,8 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
   }
 }
 
-/** Live payment gateways for the footer: the provider's name and logo only (never sandbox ones). */
-async function publicGateways(): Promise<{ label: string; logo: string | null }[]> {
+/** Live payment gateways for the footer: the provider's name, logo and name drawn as a picture only (never sandbox ones). */
+async function publicGateways(): Promise<{ label: string; logo: string | null; wordmark: string | null }[]> {
   const read = (logo: string) =>
     q<{ provider: string; logo: string | null }>(`SELECT provider, ${logo} AS logo FROM payment_gateways WHERE active = 1 AND archived_at IS NULL AND mode = 'live' ORDER BY sort, id`);
   try {
@@ -157,7 +162,7 @@ async function publicGateways(): Promise<{ label: string; logo: string | null }[
       const provider = providerOf(r.provider);
       if (!provider || seen.has(provider.label)) return [];
       seen.add(provider.label);
-      return [{ label: provider.label, logo: gatewayLogoSrc(provider, r.logo) }];
+      return [{ label: provider.label, logo: gatewayLogoSrc(provider, r.logo), wordmark: gatewayWordmarkSrc(provider) }];
     });
   } catch (error) {
     if ((error as { errno?: number }).errno !== 1146) console.error("[public] gateways:", error instanceof Error ? error.message : error);
@@ -200,19 +205,36 @@ function transferGamesFor(v: unknown): Record<TransferGameId, TransferGameInfo> 
   return out;
 }
 
+/** The sign-up sources members may pick (the back office's Sign-up sources page), named in `locale`. Before migration 38: none. */
+async function signupSourcesFor(locale: Locale): Promise<{ id: number; name: string }[]> {
+  try {
+    const rows = await q<{ id: number; name: string; i18n: string | null }>(
+      "SELECT id, name, i18n FROM signup_sources WHERE archived_at IS NULL AND active = 1 ORDER BY sort, id",
+    );
+    return rows.map((r) => ({ id: Number(r.id), name: sourceName({ name: r.name, i18n: readSourceI18n(r.i18n) }, locale) }));
+  } catch (error) {
+    if ((error as { errno?: number }).errno === 1146) return [];
+    throw error;
+  }
+}
+
 /** Settings a screen needs, safe to send to every visitor. Money in satang. */
 export async function getSiteInfo(locale: Locale) {
   "use cache";
   cacheTag("settings");
   cacheLife("minutes");
   try {
-    const [s, brand, gateways] = await Promise.all([readSettings(), readBrand(locale), publicGateways()]);
+    const [s, brand, gateways, sources] = await Promise.all([readSettings(), readBrand(locale), publicGateways(), signupSourcesFor(locale)]);
     const a = s.activities;
     return {
       brand,
       telegram: s.site.telegram ?? "",
+      /** where members may say they heard of the site when they sign up, in the visitor's language */
+      sources,
+      /** picking one is required (while there are any) */
+      sourceRequired: s.site.sourceRequired !== false,
       phone: s.site.phone,
-      announcement: (locale !== "th" && s.site.announcementI18n?.[locale]?.trim()) || s.site.announcement,
+      announcement: FALLBACK[locale].map((l) => s.site.announcementI18n?.[l]?.trim()).find(Boolean) || s.site.announcement,
       registrationOpen: s.site.registrationOpen,
       /** bank codes members may pick when linking their account, in the back office's order */
       banks: memberBanks(s.banks),
@@ -454,11 +476,11 @@ export interface Brand {
 
 const BRAND_FILE = /^brand-[a-z0-9-]{1,34}\.(webp|png)$/;
 
-/** The branding text staff wrote in this language, else the Thai one; null where they wrote none. */
+/** The branding text staff wrote in this language (else its fallback), else the main (Thai) one; null where they wrote none. */
 function brandText(v: unknown, locale: Locale): string | null {
   const t = (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {}) as Record<string, unknown>;
-  const s = (locale !== "th" && typeof t[locale] === "string" && (t[locale] as string).trim()) || (typeof t.th === "string" && t.th.trim()) || "";
-  return s || null;
+  const text = (l: string) => (typeof t[l] === "string" ? (t[l] as string).trim() : "");
+  return [...FALLBACK[locale], "th"].map(text).find(Boolean) || null;
 }
 
 const readBranding = async () =>

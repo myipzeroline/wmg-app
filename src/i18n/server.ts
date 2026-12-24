@@ -4,10 +4,9 @@ import { isLocale, localizePath, type Locale } from "./config";
 import { translate, translateRich, type Messages, type Vars } from "./translate";
 import type { ReactNode } from "react";
 
-const LOADERS: Record<Exclude<Locale, "th">, () => Promise<Messages>> = {
-  en: () => import("./messages/en").then((module) => module.default),
-  lo: () => import("./messages/lo").then((module) => module.default),
+const LOADERS: Record<Locale, () => Promise<Messages>> = {
   km: () => import("./messages/km").then((module) => module.default),
+  en: () => import("./messages/en").then((module) => module.default),
 };
 
 /** Locale of the current request: the [lang] root segment. */
@@ -18,7 +17,6 @@ export async function getLocale(): Promise<Locale> {
 }
 
 export async function getMessages(locale: Locale): Promise<Messages> {
-  if (locale === "th") return {};
   return LOADERS[locale]();
 }
 

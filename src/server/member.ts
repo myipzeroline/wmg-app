@@ -12,6 +12,8 @@ import { pointsOf } from "@/server/points";
 import { levelOf } from "@/server/levels";
 import { depositOptions, gatewayLogoOf, type DepositOptions } from "@/server/gateway-deposits";
 import { memberNumbersQuery } from "@/server/member-numbers";
+import { guardState, readGuard } from "@/server/rules/credit-guard";
+import { noteOf } from "@/server/history";
 
 /** What the member's screens show, in satang unless named otherwise. Sent to the browser as JSON. */
 export interface MemberState {
@@ -33,6 +35,8 @@ export interface MemberState {
   /** VIP level: index into SiteInfo.levels.tiers; null while levels are switched off */
   level: number | null;
   bank: { code: string; account: string; name: string } | null;
+  /** staff signed the member up with a password the member is to replace with their own */
+  mustChangePassword: boolean;
   checkin: { claimedToday: boolean; day: number; streak: number; missing: number };
   wheel: { spinsToday: number };
   shop: { mineToday: number; deposited: number };
@@ -80,6 +84,41 @@ export interface MemberState {
    * balance for a game that the game has not confirmed yet.
    */
   transfer: TransferState;
+  /**
+   * The credit guard (server/credit-guard): its line (satang), the condition the member is under while their main
+   * balance alone keeps them under it (null: none, or they may be free; "เติมเครดิต" decides, the games' credit
+   * counted), and the credit held for them (deposits, prizes) with the turnover it brings along.
+   */
+  guard: {
+    line: number;
+    condition: { source: string; note: string | null; noteVars?: Record<string, string>; since: number | null } | null;
+    held: number;
+    heldTurnover: number;
+  };
+}
+
+/** The member's guard columns (none before the back office's migration 39). */
+async function guardOf(userId: number, balance: number, turnover: number, inFlight: number, stored: unknown): Promise<MemberState["guard"]> {
+  const g = readGuard(stored);
+  const row = await tolerateMissingColumn(
+    () =>
+      q1<{ condition_source: string | null; condition_note: string | null; condition_since: number | null; held_balance: number; held_turnover: number }>(
+        "SELECT condition_source, condition_note, condition_since, held_balance, held_turnover FROM users WHERE id = ?",
+        userId,
+      ),
+    undefined,
+  );
+  if (!row) return { line: g.threshold, condition: null, held: 0, heldTurnover: 0 };
+  const state = guardState(g, { source: row.condition_source, credit: balance + inFlight, turnover });
+  return {
+    line: g.threshold,
+    condition:
+      state.bound && row.condition_source
+        ? { source: row.condition_source, ...noteOf(row.condition_note), since: row.condition_since === null ? null : Number(row.condition_since) }
+        : null,
+    held: Number(row.held_balance),
+    heldTurnover: Number(row.held_turnover),
+  };
 }
 
 export type TransferState = {
@@ -149,8 +188,10 @@ export async function memberState(userId: number): Promise<MemberState | null> {
     bank_name: string | null;
     status: string;
     created_at: number;
+    must_change_password: number;
   }>(
-    `SELECT id, phone, name, balance, cashback_balance, affiliate_balance, turnover_required, ref_code, bank_code, bank_account, bank_name, status, created_at
+    `SELECT id, phone, name, balance, cashback_balance, affiliate_balance, turnover_required, ref_code, bank_code, bank_account, bank_name, status, created_at,
+            must_change_password
      FROM users WHERE id = ? AND role = 'member'`,
     userId,
   );
@@ -159,7 +200,7 @@ export async function memberState(userId: number): Promise<MemberState | null> {
   const today = dayKey(now);
   const todayStart = dayStartMs(today);
   const monthStart = dayStartMs(`${today.slice(0, 8)}01`);
-  const { activities } = await getSettings();
+  const { activities, guard: guardSettings } = await getSettings();
   const since = now - 3 * 24 * 60 * 60_000;
   // Everything that does not wait on something else, at once; the counts and sums are one query (member-numbers).
   const week = tournamentWeek(now);
@@ -205,7 +246,10 @@ export async function memberState(userId: number): Promise<MemberState | null> {
     transferStateOf(userId),
     promoFactsOf(userId, now),
   ]);
-  const welcome = await welcomeState(userId, Number(u.created_at), activities.welcome, now);
+  const [welcome, guard] = await Promise.all([
+    welcomeState(userId, Number(u.created_at), activities.welcome, now),
+    guardOf(userId, Number(u.balance), Number(u.turnover_required), transfer.inFlight, guardSettings),
+  ]);
   const [level, pendingLogo, pendingAuto] = await Promise.all([
     levelOf(userId, activities.levels, counted.bets),
     pending?.method === "gateway" && pending.gateway_id ? gatewayLogoOf(Number(pending.gateway_id)) : Promise.resolve(null),
@@ -223,6 +267,7 @@ export async function memberState(userId: number): Promise<MemberState | null> {
     id: u.id,
     phone: u.phone ?? "",
     name: u.name,
+    mustChangePassword: !!Number(u.must_change_password),
     siteBalance: Number(u.balance),
     cashback: Number(u.cashback_balance),
     affiliate: Number(u.affiliate_balance),
@@ -267,6 +312,7 @@ export async function memberState(userId: number): Promise<MemberState | null> {
     ...promos,
     welcome,
     transfer,
+    guard,
   };
 }
 

@@ -11,10 +11,8 @@ import { Sheet } from "./sheet";
 
 /** Name of each language in the current UI language, shown under the native name */
 const LANGUAGE_NAMES: Record<Locale, string> = {
-  th: "ภาษาไทย",
-  en: "ภาษาอังกฤษ",
-  lo: "ภาษาลาว",
   km: "ภาษาเขมร",
+  en: "ภาษาอังกฤษ",
 };
 
 /** The proxy sends unprefixed URLs to this language from now on. */
@@ -23,8 +21,8 @@ function rememberLocale(locale: Locale) {
 }
 
 /**
- * Compact header control: the language icon and the current language in its own script (ไทย, ខ្មែរ, ລາວ),
- * so a Thai or Khmer visitor sees at a glance that the site speaks theirs. English shows its code.
+ * Compact header control: the language icon and the current language in its own script (ខ្មែរ), so a Khmer
+ * visitor sees at a glance that the site speaks theirs. English shows its code.
  */
 export function LanguageButton() {
   const { locale, t } = useI18n();

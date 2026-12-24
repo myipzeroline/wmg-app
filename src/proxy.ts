@@ -1,23 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "@/i18n/config";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, RETIRED_LOCALES, isLocale, type Locale } from "@/i18n/config";
 
 /**
- * A saved choice wins. Otherwise Lao and Khmer browsers start in their language and everyone else
- * starts in Thai: many Thai players keep their phones in English, so English is never guessed.
+ * A saved choice wins (Khmer or English); everyone else starts in Khmer. Many players keep their phones in
+ * English, so English is never guessed.
  */
 function preferredLocale(request: NextRequest): Locale {
   const saved = request.cookies.get(LOCALE_COOKIE)?.value;
-  if (isLocale(saved)) return saved;
-  const first = request.headers.get("accept-language")?.split(",")[0]?.trim().slice(0, 2).toLowerCase();
-  return first === "lo" || first === "km" ? first : DEFAULT_LOCALE;
+  return isLocale(saved) ? saved : DEFAULT_LOCALE;
 }
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const segment = pathname.split("/")[1];
 
-  // /th/... is only the internal address of the Thai pages; visitors get the clean URL.
-  if (segment === DEFAULT_LOCALE) {
+  // /km/... is only the internal address of the Khmer pages, and the Thai and Lao pages are no more
+  // (/th/..., /lo/...): visitors get the clean URL, in Khmer unless they chose English.
+  if (segment === DEFAULT_LOCALE || (RETIRED_LOCALES as readonly string[]).includes(segment)) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(DEFAULT_LOCALE.length + 1) || "/";
     return NextResponse.redirect(url, 308);

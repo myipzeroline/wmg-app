@@ -8,6 +8,7 @@ import { DEFAULT_TICKER, type TickerSettings } from "@/server/rules/ticker";
 import { DEFAULT_LOGIN_POPUP, type LoginPopup } from "@/server/rules/login-popup";
 import { DEFAULT_DEPOSIT_RULES, type DepositRules } from "@/server/rules/deposit-accounts";
 import { DEFAULT_TRANSFER_GAMES, type TransferGamesSetting } from "@/lib/transfer-games";
+import { DEFAULT_GUARD, type GuardSettings } from "@/server/rules/credit-guard";
 
 /**
  * The settings staff edit in the back office (/settings, /activities), read from the `settings`
@@ -39,6 +40,8 @@ export interface SiteSettings {
   registrationOpen: boolean;
   /** the admin's Telegram: "@name" or a t.me link, empty until staff set it */
   telegram: string;
+  /** a member must say where they heard of the site (a sign-up source) to sign up, while there are any */
+  sourceRequired: boolean;
   phone: string;
   announcement: string;
   announcementI18n: Partial<Record<string, string>>;
@@ -63,6 +66,7 @@ const DEFAULTS = {
     otpRequired: false,
     registrationOpen: true,
     telegram: "",
+    sourceRequired: true,
     phone: "02-000-0000",
     announcement: "",
     announcementI18n: {},
@@ -83,6 +87,8 @@ const DEFAULTS = {
   depositRules: DEFAULT_DEPOSIT_RULES as DepositRules,
   /** where members download the Pussy888 and 918Kiss apps (the back office's Pussy888 / 918Kiss page) */
   transferGames: DEFAULT_TRANSFER_GAMES as TransferGamesSetting,
+  /** the credit guard: no new credit while a member is under a condition (server/rules/credit-guard; the back office's settings page) */
+  guard: DEFAULT_GUARD as GuardSettings,
 };
 
 export type Settings = typeof DEFAULTS;
