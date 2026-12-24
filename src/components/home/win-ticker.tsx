@@ -3,9 +3,10 @@
 import { Megaphone, Pause, Play } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { useI18n } from "@/i18n/client";
-import { cx, formatMoney } from "@/lib/format";
+import { cx } from "@/lib/format";
 import { useReducedMotion } from "@/lib/motion";
 import type { TickerItem } from "@/server/public";
+import { Credits } from "@/components/credits";
 
 /** One colour per kind of activity, so a glance tells them apart. */
 const DOT = { withdraw: "bg-gold-500", deposit: "bg-jade", wheel: "bg-coral", shop: "bg-ruby-400" } as const;
@@ -20,7 +21,7 @@ function TickerEntry({ item }: { item: TickerItem }) {
       </li>
     );
   }
-  const amount = <strong className="font-semibold text-gold-400 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(item.amount / 100, 0) })}</strong>;
+  const amount = <Credits units={item.amount} decimals={0} className="font-semibold text-gold-400" />;
   const time = item.quick ? (item.quick.unit === "s" ? t("{n} วินาที", { n: item.quick.n }) : t("{n} นาที", { n: item.quick.n })) : null;
   const text =
     item.kind === "withdraw"

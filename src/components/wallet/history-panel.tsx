@@ -26,6 +26,7 @@ import { TRANSFER_GAME_NAME, TRANSFER_LOGO } from "@/lib/transfer-games";
 import { onWalletTab, showWalletTab, walletAddress } from "@/lib/wallet-tabs";
 import { historyAction } from "@/server/actions";
 import { BANK_NAMES } from "@/server/rules/banks";
+import { Credits } from "@/components/credits";
 
 const TAB = HISTORY_TAB_INFO;
 
@@ -420,10 +421,10 @@ function Entry({ tab, item, when, doneWhen }: { tab: HistoryTab; item: HistoryIt
           </span>
           <span className="flex shrink-0 flex-col items-end gap-0.5 text-right font-semibold tabular-nums">
             {item.money !== 0 ? (
-              <span className={cx(item.money > 0 ? "text-jade" : "text-cream", lost && "line-through opacity-60")}>
-                {item.money > 0 ? "+" : "-"}
-                {baht(item.money)}
-              </span>
+              <Credits
+                text={`${item.money > 0 ? "+" : "-"}${formatMoney(Math.abs(item.money) / 100)}`}
+                className={cx(item.money > 0 ? "text-jade" : "text-cream", lost && "line-through opacity-60")}
+              />
             ) : null}
             {item.points !== 0 ? (
               <span className="text-xs text-gold-300">{t(item.points > 0 ? "+{n} แต้ม" : "-{n} แต้ม", { n: Math.abs(item.points).toLocaleString("en-US") })}</span>

@@ -24,7 +24,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { toast } from "sonner";
 import { popup } from "@/lib/popup";
 import { useI18n } from "@/i18n/client";
-import { cx, formatMoney, maskPhone } from "@/lib/format";
+import { cx, maskPhone } from "@/lib/format";
 import { cambodianMobile } from "@/lib/phone";
 import { SITE } from "@/lib/site";
 import { telegramChatUrl, telegramHandle, useSiteInfo } from "@/lib/site-info";
@@ -44,6 +44,7 @@ import { Sheet } from "./sheet";
 import { useTier } from "@/lib/levels";
 import { TierBadge } from "./tier-badge";
 import { TransferSheet } from "./transfer-sheet";
+import { Credits } from "@/components/credits";
 
 export function GlobalSheets() {
   return (
@@ -623,7 +624,7 @@ function AccountSheet() {
           <div className="mt-5 border-t border-velvet-700 pt-4">
             <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
             <p className="mt-1 text-[1.75rem] leading-none font-semibold tabular-nums text-cream">
-              {t("{amount} เครดิต", { amount: formatMoney(totalBalance(member) / 100) })}
+              <Credits units={totalBalance(member)} decimals={2} />
             </p>
           </div>
 

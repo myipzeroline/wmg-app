@@ -11,6 +11,7 @@ import type { TournamentBoard as Board } from "@/server/public";
 import { GameIcon } from "../game-icon";
 import { SectionHeading } from "../section-heading";
 import { useActivityRules } from "./activity-rules";
+import { Credits } from "@/components/credits";
 
 /** Satang as baht, whole unless there are satang: 300000 → "฿3,000" */
 const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
@@ -89,7 +90,7 @@ export function TournamentBoard({ board }: { board: Board | null }) {
                   <span className="block text-sm text-dust">{t("ยังว่าง")}</span>
                 )}
               </span>
-              <span className={cx("shrink-0 font-display text-lg font-bold tabular-nums", place ? "text-gold-300" : "text-gold-500")}>{baht(prize)}</span>
+              <Credits units={prize} className={cx("shrink-0 font-display text-lg font-bold", place ? "text-gold-300" : "text-gold-500")} />
             </li>
           );
         })}

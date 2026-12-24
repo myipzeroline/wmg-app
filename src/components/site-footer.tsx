@@ -88,13 +88,11 @@ export function SiteFooter() {
           <ul className="mt-3 flex flex-wrap gap-2">
             {gateways.map((g) =>
               g.wordmark ? (
-                // The gateway's name as its own picture, on the white it is drawn for
-                <li key={g.label} className="flex flex-col items-start gap-1.5 rounded-md border border-gold-700/60 bg-velvet-950/60 p-2 pr-3.5">
-                  <span className="rounded-[0.625rem] bg-white px-2.5 py-1.5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={g.wordmark} alt={g.label} width={169} height={40} loading="lazy" decoding="async" className="h-7 w-auto" />
-                  </span>
-                  <span className="pl-0.5 text-xs text-dust">{t("ฝาก QR เข้าอัตโนมัติ")}</span>
+                // The gateway's name as its own picture, in light ink on the footer's dark ground
+                <li key={g.label} className="flex flex-col items-start gap-1.5 rounded-md border border-gold-700/60 bg-velvet-950/60 px-3 py-2.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={g.wordmark} alt={g.label} width={169} height={40} loading="lazy" decoding="async" className="h-7 w-auto" />
+                  <span className="text-xs text-dust">{t("ฝาก QR เข้าอัตโนมัติ")}</span>
                 </li>
               ) : (
                 <li key={g.label} className="flex items-center gap-2.5 rounded-md border border-gold-700/60 bg-velvet-950/60 py-2 pr-3.5 pl-2">

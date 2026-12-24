@@ -13,6 +13,7 @@ import { refreshMember, sessionEnded, setMember, totalBalance, useAppState, type
 import { topUpHeldAction } from "@/server/actions";
 import { useScene } from "@/lib/theme-art-context";
 import { useUI } from "@/lib/ui";
+import { CreditMark, Credits } from "../credits";
 import { GameIcon, type GameIconName } from "../game-icon";
 import { RollingNumber } from "../rolling-number";
 import { TierBadge } from "../tier-badge";
@@ -170,7 +171,7 @@ function Wallet({ member }: { member: Member }) {
           <div className="min-w-0">
             <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
             <p className="mt-1.5 text-[2rem] leading-none font-semibold text-cream tabular-nums">
-              <RollingNumber value={totalBalance(member) / 100} suffix={t("{amount} เครดิต", { amount: "" }).trim()} />
+              <RollingNumber value={totalBalance(member) / 100} suffix={t("{amount} เครดิต", { amount: "" }).trim()} mark={<CreditMark />} />
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -252,7 +253,9 @@ function GuardStrip({ member }: { member: Member }) {
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm text-mist">{t("เครดิตรอเติม")}</p>
-            <p className="mt-0.5 text-xl leading-tight font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: credits(held) })}</p>
+            <p className="mt-0.5 text-xl leading-tight font-semibold text-gold-300">
+              <Credits units={held} />
+            </p>
             {heldTurnover > 0 ? <p className="text-xs text-dust">{t("เติมแล้วมีเทิร์น {amount} เครดิต", { amount: credits(heldTurnover) })}</p> : null}
           </div>
           <button type="button" onClick={topUp} disabled={busy || condition !== null} className="btn btn-gold shrink-0">

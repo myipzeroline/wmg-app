@@ -4,7 +4,6 @@ import { Check, Copy, Lock, Share2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useI18n } from "@/i18n/client";
-import { formatMoney } from "@/lib/format";
 import { SITE, telegramShareUrl } from "@/lib/site";
 import { useSiteInfo } from "@/lib/site-info";
 import { useAppState } from "@/lib/store";
@@ -13,6 +12,7 @@ import { SectionHeading } from "../section-heading";
 import { useActivityRules } from "./activity-rules";
 import { InviteCardButton } from "./invite-card-sheet";
 import { ArtImage } from "@/lib/theme-art-context";
+import { Credits } from "@/components/credits";
 
 const STEPS = ["แชร์ลิงก์ของคุณ", "เพื่อนสมัครและเล่น", "รับค่าคอมทุกวัน"];
 
@@ -114,8 +114,8 @@ export function ReferralCard() {
               </div>
               <div className="border-l border-velvet-700">
                 <dt className="text-xs text-dust">{t("ค่าคอมเดือนนี้")}</dt>
-                <dd className="mt-0.5 text-lg font-semibold text-gold-300 tabular-nums">
-                  {t("{amount} เครดิต", { amount: formatMoney(member.commissionMonth / 100) })}
+                <dd className="mt-0.5 text-lg font-semibold text-gold-300">
+                  <Credits units={member.commissionMonth} decimals={2} />
                 </dd>
               </div>
             </dl>

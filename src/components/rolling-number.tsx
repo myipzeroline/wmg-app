@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cx, formatMoney } from "@/lib/format";
 
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -8,6 +9,8 @@ type RollingNumberProps = {
   prefix?: string;
   /** after the number, e.g. the unit ("credits") */
   suffix?: string;
+  /** drawn before the number in place of the suffix (the credit chip); the suffix is still what screen readers hear */
+  mark?: ReactNode;
   className?: string;
 };
 
@@ -15,7 +18,7 @@ type RollingNumberProps = {
  * Odometer-style number. Each digit is a vertical strip that slides to its value,
  * keyed from the right so columns persist when the number grows.
  */
-export function RollingNumber({ value, decimals = 2, prefix = "", suffix = "", className }: RollingNumberProps) {
+export function RollingNumber({ value, decimals = 2, prefix = "", suffix = "", mark, className }: RollingNumberProps) {
   const text = formatMoney(value, decimals);
   const chars = [...text];
 
@@ -27,6 +30,7 @@ export function RollingNumber({ value, decimals = 2, prefix = "", suffix = "", c
         {suffix ? ` ${suffix}` : null}
       </span>
       <span className="roll" aria-hidden>
+        {mark ? <span className="mr-[0.28em] inline-flex self-center">{mark}</span> : null}
         {prefix ? <span className="mr-[0.06em]">{prefix}</span> : null}
         {chars.map((char, i) => {
           const position = chars.length - i;
@@ -43,7 +47,7 @@ export function RollingNumber({ value, decimals = 2, prefix = "", suffix = "", c
           }
           return <span key={`s${position}`}>{char}</span>;
         })}
-        {suffix ? <span className="ml-[0.25em]">{suffix}</span> : null}
+        {suffix && !mark ? <span className="ml-[0.25em]">{suffix}</span> : null}
       </span>
     </span>
   );

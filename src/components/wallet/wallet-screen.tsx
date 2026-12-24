@@ -63,6 +63,7 @@ import type { Promotion } from "@/server/public";
 import { BANKS, BANK_NAMES, BANK_SHORT } from "@/server/rules/banks";
 import { BankLogo } from "@/components/bank-logo";
 import { ArtImage } from "@/lib/theme-art-context";
+import { Credits } from "@/components/credits";
 
 const baht = (satang: number, decimals: 0 | 2 = 2) => formatMoney(satang / 100, decimals);
 /** Stored units as plain dollars, "12.50", for the forms' limits. */
@@ -353,7 +354,9 @@ function BalanceCard({ member }: { member: Member }) {
   return (
     <section aria-label={t("ยอดเงิน")} className="rounded-3xl border border-gold-700 bg-[linear-gradient(160deg,var(--color-ruby-800),var(--color-velvet-900))] p-4">
       <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
-      <p className="mt-1 text-[2rem] leading-none font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(totalBalance(member)) })}</p>
+      <p className="mt-1 text-[2rem] leading-none font-semibold text-cream">
+        <Credits text={baht(totalBalance(member))} />
+      </p>
       {/* Points, cashback and referral earnings live on the Rewards tab; the turnover still owed, on Withdraw */}
     </section>
   );
@@ -807,10 +810,8 @@ function QrDepositForm({
       {limits.wordmark ? (
         <p className="flex items-center justify-center gap-2 text-xs text-dust">
           {t("ชำระเงินปลอดภัยผ่าน")}
-          <span className="rounded-md bg-white px-2 py-1">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={limits.wordmark} alt="zerogatepayKH" width={110} height={26} className="h-[1.125rem] w-auto" />
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={limits.wordmark} alt="zerogatepayKH" width={110} height={26} className="h-5 w-auto" />
         </p>
       ) : null}
       <ul className="flex flex-col gap-1 text-xs text-dust">
@@ -1270,8 +1271,8 @@ function WithdrawCard({ member }: { member: Member }) {
                       {t(KIND_LABEL[b.kind] ?? b.kind)}
                       {b.note ? ` · ${t(b.note)}` : ""}
                     </span>
-                    <span className="shrink-0 tabular-nums">
-                      {t("{amount} เครดิต", { amount: baht(b.amount, 0) })} · {shortDate.format(new Date(b.at))}
+                    <span className="flex shrink-0 items-center gap-1 tabular-nums">
+                      <Credits text={baht(b.amount, 0)} /> · {shortDate.format(new Date(b.at))}
                     </span>
                   </li>
                 ))}
@@ -1468,7 +1469,9 @@ function RewardsCard({ member }: { member: Member }) {
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-dust">{t("คืนยอดเสียรายสัปดาห์")}</p>
-          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(member.cashback) })}</p>
+          <p className="mt-0.5 text-lg font-semibold text-cream">
+            <Credits text={baht(member.cashback)} />
+          </p>
           <button type="button" disabled={busy !== null || member.cashback < 100} onClick={() =>
               void run("cashback", () => claimAction("cashback"), undefined, (r) => ({
                 tone: "reward",
@@ -1484,7 +1487,9 @@ function RewardsCard({ member }: { member: Member }) {
         </div>
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-dust">{t("ค่าแนะนำเพื่อน")}</p>
-          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(member.affiliate) })}</p>
+          <p className="mt-0.5 text-lg font-semibold text-cream">
+            <Credits text={baht(member.affiliate)} />
+          </p>
           <button type="button" disabled={busy !== null || member.affiliate < 100} onClick={() =>
               void run("affiliate", () => claimAction("affiliate"), undefined, (r) => ({
                 tone: "reward",

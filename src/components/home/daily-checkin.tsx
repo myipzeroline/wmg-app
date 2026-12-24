@@ -13,6 +13,7 @@ import { DEFAULT_ACTIVITIES } from "@/server/rules/activities";
 import { GameIcon } from "../game-icon";
 import { SectionHeading } from "../section-heading";
 import { useActivityRules } from "./activity-rules";
+import { Credits } from "@/components/credits";
 
 type TileState = "claimed" | "today" | "locked";
 
@@ -102,7 +103,7 @@ export function DailyCheckin() {
       {needsDeposit ? (
         <p className="mt-3 rounded-2xl border border-gold-700 bg-velvet-900 px-4 py-3 text-sm text-mist">
           {rich("ฝากเงินอีก {amount} ภายใน {days} วัน เพื่อเช็คอินวันนี้", {
-            amount: <strong className="font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(c!.missing / 100, 0) })}</strong>,
+            amount: <Credits units={c!.missing} decimals={0} className="font-semibold text-gold-300" />,
             days: rules.withinDays,
           })}{" "}
           <a href={href("/wallet#deposit")} className="font-semibold text-gold-300 underline underline-offset-4">

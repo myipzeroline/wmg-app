@@ -8,6 +8,7 @@ import { useAppState } from "@/lib/store";
 import { SectionHeading } from "../section-heading";
 import { TierBadge } from "../tier-badge";
 import { useActivityRules } from "./activity-rules";
+import { Credits } from "@/components/credits";
 
 const baht = (satang: number) => formatMoney(satang / 100, 0);
 
@@ -53,8 +54,11 @@ export function VipLadder() {
           <div className="mt-4">
             <div className="flex items-baseline justify-between gap-2 text-sm">
               <span className="text-mist">{t("ยอดเล่นสะสม")}</span>
-              <span className="text-cream tabular-nums">
-                {t("{amount} เครดิต", { amount: baht(bets) })} <span className="text-dust">/ {t("{amount} เครดิต", { amount: baht(next.minBets) })}</span>
+              <span className="flex items-center gap-1 text-cream">
+                <Credits text={baht(bets)} />
+                <span className="flex items-center gap-1 text-dust">
+                  / <Credits text={baht(next.minBets)} />
+                </span>
               </span>
             </div>
             <div
@@ -70,12 +74,12 @@ export function VipLadder() {
             <p className="mt-2 text-sm text-mist">
               {next.bonus > 0
                 ? rich("อีก {amount} เลื่อนเป็น {tier} รับโบนัส {bonus} เครดิต", {
-                    amount: <strong className="font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: baht(toGo) })}</strong>,
+                    amount: <Credits text={baht(toGo)} className="font-semibold text-gold-300" />,
                     tier: next.name,
                     bonus: baht(next.bonus),
                   })
                 : rich("อีก {amount} เลื่อนเป็น {tier}", {
-                    amount: <strong className="font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: baht(toGo) })}</strong>,
+                    amount: <Credits text={baht(toGo)} className="font-semibold text-gold-300" />,
                     tier: next.name,
                   })}
             </p>
@@ -112,11 +116,11 @@ export function VipLadder() {
           </div>
           <div className="flex flex-col border-x border-velvet-700 px-1">
             <dt className="text-xs text-dust">{t("ถอนสูงสุด/วัน")}</dt>
-            <dd className="mt-auto pt-0.5 font-semibold text-cream tabular-nums">{tier.withdrawDaily > 0 ? t("{amount} เครดิต", { amount: baht(tier.withdrawDaily) }) : t("ไม่จำกัด")}</dd>
+            <dd className="mt-auto pt-0.5 font-semibold text-cream">{tier.withdrawDaily > 0 ? <Credits text={baht(tier.withdrawDaily)} /> : t("ไม่จำกัด")}</dd>
           </div>
           <div className="flex flex-col px-1">
             <dt className="text-xs text-dust">{t("เลื่อนระดับถัดไป")}</dt>
-            <dd className="mt-auto pt-0.5 font-semibold text-gold-300 tabular-nums">{next ? `+${t("{amount} เครดิต", { amount: baht(next.bonus) })}` : t("สูงสุดแล้ว")}</dd>
+            <dd className="mt-auto pt-0.5 font-semibold text-gold-300">{next ? <Credits text={`+${baht(next.bonus)}`} /> : t("สูงสุดแล้ว")}</dd>
           </div>
         </dl>
 

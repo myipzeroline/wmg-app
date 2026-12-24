@@ -64,8 +64,11 @@ export function gatewayLogoSrc(provider: Provider | null, logo: string | null): 
   return imageSrc(logo, 96) ?? (provider ? `/gateways/${provider.logo}` : null);
 }
 
-/** The provider's name drawn as a picture (zerogatepayKH), for where there is room; null when it has none. */
-export const gatewayWordmarkSrc = (provider: Provider | null): string | null => (provider?.wordmark ? `/gateways/${provider.wordmark}` : null);
+/**
+ * The provider's name drawn as a picture (zerogatepayKH), for where there is room: in light ink, for the site's dark
+ * ground; null when it has none (its dark-ink picture would vanish on it).
+ */
+export const gatewayWordmarkSrc = (provider: Provider | null): string | null => (provider?.wordmarkOnDark ? `/gateways/${provider.wordmarkOnDark}` : null);
 
 /** The logo of the gateway a deposit was made through (it may not be the one offered now). */
 export async function gatewayLogoOf(gatewayId: number): Promise<string | null> {

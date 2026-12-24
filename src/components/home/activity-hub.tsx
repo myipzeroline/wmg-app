@@ -533,61 +533,59 @@ function ActivityTabs({
 }
 
 /**
- * One activity on the board, a navy card: its painted piece in the corner, its name, and where the member
- * stands. One with something to take now is ringed twice in gold.
+ * One activity on the board, a navy card. A wide one (the tournament) sets its name and standing beside its painted
+ * piece; the others stack it: the piece on top, its name, then where the member stands, all centred, so the words
+ * have the card's full width in every language and never run over the picture. One with something to take now is
+ * ringed twice in gold.
  */
 function Tile({ card: c, onOpen }: { card: ActivityCard; onOpen: () => void }) {
   const ready = c.tone === "ready";
+  const status = (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs leading-tight font-semibold text-balance tabular-nums",
+        c.wide ? "mt-3 max-w-[66%]" : "mt-2 max-w-full justify-center",
+        TONE[c.tone],
+      )}
+    >
+      {c.tone === "done" ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
+      {c.status}
+    </span>
+  );
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-haspopup="dialog"
       className={cx(
-        "group relative isolate flex h-full w-full flex-col items-start overflow-hidden rounded-xl border p-3.5 text-left",
+        "group relative isolate flex h-full w-full flex-col overflow-hidden rounded-xl border p-3.5",
         "bg-[linear-gradient(150deg,var(--color-velvet-800),var(--color-velvet-900)_55%,var(--color-velvet-950))]",
         "transition-[transform,border-color] duration-200 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
         ready
           ? "border-gold-500 shadow-[0_0_0_3px_var(--color-velvet-950),0_0_0_4px_var(--color-gold-700)]"
           : "border-velvet-700 hover:border-gold-700",
-        c.wide ? "min-h-28" : "min-h-36",
+        c.wide ? "min-h-28 items-start text-left" : "items-center justify-center text-center",
       )}
     >
-      <ArtImage
-        name={c.art}
-        sizes="7rem"
-        className={cx(
-          "pointer-events-none absolute -z-10 h-auto drop-shadow-[0_0.5rem_0.625rem_oklch(0.06_0.02_18/0.65)] transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:-rotate-3 motion-reduce:transition-none",
-          c.wide
-            ? "right-4 bottom-1.5 w-24"
-            : "-right-1.5 -bottom-1.5 w-[5.75rem]",
-        )}
-      />
-      <span
-        className={cx(
-          "font-display text-[1.0625rem] leading-tight text-balance text-cream",
-          c.wide ? "max-w-[66%]" : "max-w-[80%]",
-        )}
-      >
-        {c.title}
-      </span>
-      {c.sub ? (
-        <span className="mt-1 max-w-[66%] text-xs leading-snug text-mist tabular-nums">
-          {c.sub}
+      {c.wide ? (
+        <ArtImage
+          name={c.art}
+          sizes="7rem"
+          className="pointer-events-none absolute right-4 bottom-1.5 -z-10 h-auto w-24 drop-shadow-[0_0.5rem_0.625rem_oklch(0.06_0.02_18/0.65)] transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:-rotate-3 motion-reduce:transition-none"
+        />
+      ) : (
+        // The piece on a soft pool of light, so it stands on the card rather than floating
+        <span className="relative mb-2 grid place-items-center before:absolute before:inset-x-1 before:bottom-0 before:h-3 before:rounded-full before:bg-[radial-gradient(closest-side,oklch(0.02_0.02_var(--velvet-h)/0.75),transparent)] before:content-['']">
+          <ArtImage
+            name={c.art}
+            sizes="4.5rem"
+            className="pointer-events-none relative h-auto w-[4.25rem] drop-shadow-[0_0.375rem_0.5rem_oklch(0.06_0.02_18/0.6)] transition-transform duration-300 ease-out group-hover:-translate-y-1 group-hover:-rotate-3 motion-reduce:transition-none"
+          />
         </span>
-      ) : null}
-      <span
-        className={cx(
-          "inline-flex max-w-full items-center gap-1 rounded-sm px-2 py-1 text-xs leading-tight font-semibold tabular-nums",
-          c.wide ? "mt-3" : "mt-auto",
-          TONE[c.tone],
-        )}
-      >
-        {c.tone === "done" ? (
-          <Check className="size-3.5 shrink-0" aria-hidden />
-        ) : null}
-        {c.status}
-      </span>
+      )}
+      <span className={cx("font-display text-[1.0625rem] leading-tight text-balance text-cream", c.wide && "max-w-[66%]")}>{c.title}</span>
+      {c.sub ? <span className="mt-1 max-w-[66%] text-xs leading-snug text-mist tabular-nums">{c.sub}</span> : null}
+      {status}
       {ready ? <ReadyDot className="absolute top-3 right-3" /> : null}
     </button>
   );

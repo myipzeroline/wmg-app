@@ -23,6 +23,7 @@ import {
   type TransferBalance,
 } from "@/server/actions";
 import { Sheet } from "./sheet";
+import { Credits } from "@/components/credits";
 
 const baht = (satang: number) => formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2);
 /** Credits as the game's app shows them: 1234 hundredths → "12.34". */
@@ -311,7 +312,9 @@ function GameAccount({
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-mist">{t("กระเป๋าหลัก")}</p>
-          <p className="mt-1 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(main) })}</p>
+          <p className="mt-1 text-lg font-semibold text-cream">
+            <Credits text={baht(main)} />
+          </p>
         </div>
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="flex items-center justify-between text-xs text-mist">
@@ -322,7 +325,9 @@ function GameAccount({
           </p>
           {balance?.ok ? (
             <>
-              <p className="mt-1 text-lg font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: baht(balance.balance) })}</p>
+              <p className="mt-1 text-lg font-semibold text-gold-300">
+                <Credits text={baht(balance.balance)} />
+              </p>
               <p className="text-xs text-dust tabular-nums">{t("{n} เครดิต", { n: credits(balance.credits) })}</p>
             </>
           ) : (

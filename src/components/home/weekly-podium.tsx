@@ -4,12 +4,13 @@ import { ChevronRight } from "lucide-react";
 import Image from "next/image";
 import { useId, type CSSProperties } from "react";
 import { useI18n } from "@/i18n/client";
-import { cx } from "@/lib/format";
+import { cx, formatMoney } from "@/lib/format";
 import { useReveal } from "@/lib/reveal";
 import { useSiteInfo } from "@/lib/site-info";
 import { useScene } from "@/lib/theme-art-context";
 import { useClockSeconds } from "@/lib/time";
 import type { TournamentBoard } from "@/server/public";
+import { CreditMark } from "../credits";
 import { GameIcon } from "../game-icon";
 import { RollingNumber } from "../rolling-number";
 
@@ -23,7 +24,17 @@ const PODIUM = [
   { index: 2, medal: "medal-3", height: "h-12", reelDelay: "0ms" },
 ] as const;
 
-/** A prize in baht, and where its reel starts: all nines of the same length, so every digit rolls down to its own. */
+/**
+ * How large a prize is set on its step, by how long it is written: a step is a third of the stage wide, so a long
+ * prize steps down a size instead of running over the next one.
+ */
+function prizeSize(text: string, first: boolean) {
+  const n = text.length;
+  if (first) return n <= 4 ? "text-xl" : n <= 6 ? "text-lg" : n <= 8 ? "text-base" : "text-sm";
+  return n <= 4 ? "text-base" : n <= 6 ? "text-sm" : "text-xs";
+}
+
+/** A prize in credits, and where its reel starts: all nines of the same length, so every digit rolls down to its own. */
 function reel(satang: number) {
   const value = satang / 100;
   const decimals = satang % 100 === 0 ? 0 : 2;
@@ -91,13 +102,15 @@ export function WeeklyPodium({ board }: { board: TournamentBoard | null }) {
                     <GameIcon name={medal} size={first ? 56 : 44} className={cx("relative", first ? "float-soft size-14" : "size-11")} />
                   </span>
                   <p className="podium-name mt-1 w-full truncate text-xs tabular-nums">{place ? place.phone : t("ยังว่าง")}</p>
-                  <div className={cx("podium-step mt-1.5 w-full px-1", height, first && "podium-step-first")} style={{ "--reel-delay": reelDelay } as CSSProperties}>
-                    {/* Before it is seen the reel waits on its nines; until then (and without scripts) the real prize shows */}
+                  <div className={cx("podium-step mt-1.5 w-full overflow-hidden px-1", height, first && "podium-step-first")} style={{ "--reel-delay": reelDelay } as CSSProperties}>
+                    {/* Before it is seen the reel waits on its nines; until then (and without scripts) the real prize shows.
+                        The credit chip stands for the word, which would not fit a step in every language. */}
                     <RollingNumber
                       value={reveal === "ready" ? start : value}
                       decimals={decimals}
                       suffix={t("{amount} เครดิต", { amount: "" }).trim()}
-                      className={cx("font-display leading-none font-bold", first ? "text-xl text-gold-300" : "text-base text-gold-200")}
+                      mark={<CreditMark />}
+                      className={cx("max-w-full font-display leading-none font-bold", prizeSize(formatMoney(value, decimals), first), first ? "text-gold-300" : "text-gold-200")}
                     />
                   </div>
                 </li>

@@ -1,7 +1,7 @@
 import { getI18n } from "@/i18n/server";
-import { formatMoney } from "@/lib/format";
 import type { Win } from "@/server/public";
 import { GameIcon } from "../game-icon";
+import { Credits } from "@/components/credits";
 
 const MEDALS = ["medal-1", "medal-2", "medal-3"] as const;
 
@@ -35,7 +35,9 @@ export async function Winners({ winners }: { winners: Win[] }) {
               </span>
             )}
             <p className="mt-1.5 text-xs text-mist tabular-nums">{winner.phone}</p>
-            <p className="mt-2 w-full rounded-full bg-gold-400 px-1.5 py-1 text-sm font-semibold text-gold-ink tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(winner.amount / 100, 0) })}</p>
+            <p className="mt-2 flex w-full justify-center rounded-full bg-gold-400 px-1.5 py-1 text-sm font-semibold text-gold-ink">
+              <Credits units={winner.amount} decimals={0} />
+            </p>
           </li>
         ))}
       </ol>

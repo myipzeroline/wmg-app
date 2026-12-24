@@ -13,6 +13,7 @@ import { redeemAction } from "@/server/actions";
 import { GameIcon } from "../game-icon";
 import { SectionHeading } from "../section-heading";
 import { useActivityRules } from "./activity-rules";
+import { Credits } from "@/components/credits";
 
 /** Trade points for credit (packages staff set on /activities); the credit goes straight into the game. */
 export function PointShop() {
@@ -87,7 +88,7 @@ export function PointShop() {
                 )}
               >
                 <GameIcon name="money-bag" size={40} className="size-10" />
-                <span className="font-display text-lg font-bold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(item.credit / 100, 0) })}</span>
+                <Credits units={item.credit} decimals={0} className="font-display text-lg font-bold text-gold-300" />
                 <span className="text-sm text-mist tabular-nums">{t("{n} แต้ม", { n: item.points.toLocaleString("en-US") })}</span>
                 <span className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-full bg-gold-400 px-3 text-xs font-semibold text-gold-ink">
                   {busy === item.id ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : null}

@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { UserRound } from "lucide-react";
 import Link from "next/link";
 import { useI18n } from "@/i18n/client";
-import { formatMoney } from "@/lib/format";
 import { useTier } from "@/lib/levels";
 import { totalBalance, useAppState } from "@/lib/store";
 import { useUI } from "@/lib/ui";
@@ -13,6 +12,7 @@ import { TierBadge } from "./tier-badge";
 import { SITE } from "@/lib/site";
 import { BrandMark } from "./brand-mark";
 import { useSiteInfo } from "@/lib/site-info";
+import { Credits } from "@/components/credits";
 
 export function AppHeader({ fx }: { fx?: ReactNode }) {
   const { member, loaded } = useAppState();
@@ -48,9 +48,7 @@ export function AppHeader({ fx }: { fx?: ReactNode }) {
                 <span className="font-semibold">{tier.tier.name}</span>
               </>
             ) : (
-              <span className="font-semibold tabular-nums">
-                {t("{amount} เครดิต", { amount: formatMoney(totalBalance(member) / 100, 0) })}
-              </span>
+              <Credits units={totalBalance(member)} decimals={0} className="font-semibold" />
             )}
           </button>
         ) : !loaded ? (

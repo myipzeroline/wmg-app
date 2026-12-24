@@ -138,6 +138,8 @@ export function LuckyWheel() {
   }
 
   const label = (amount: number) => (amount > 0 ? t("{amount} เครดิต", { amount: formatMoney(amount / 100, 0) }) : t("ลองใหม่"));
+  /** On the wheel: the number alone, its unit on the line under it (a long word would not fit a slice in every language). */
+  const figure = (amount: number) => (amount > 0 ? formatMoney(amount / 100, 0) : t("ลองใหม่"));
   const sub = (amount: number) => (amount === 0 ? t("ครั้งหน้า") : amount === top ? t("รางวัลใหญ่") : t("เครดิต"));
 
   return (
@@ -209,7 +211,7 @@ export function LuckyWheel() {
               const angle = i * seg + seg / 2;
               const [x, y] = point(angle, 62);
               const fill = TEXT_FILL[toneOf(amount, i)];
-              const main = label(amount);
+              const main = figure(amount);
               return (
                 <g key={i} transform={`rotate(${round(angle)} ${x} ${y})`}>
                   <text x={x} y={y - 1} textAnchor="middle" fontSize={main.length > 5 ? 9.5 : main.length > 4 ? 10.5 : 13} fontWeight={700} style={{ fill: fill.main }}>
