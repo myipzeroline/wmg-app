@@ -655,20 +655,16 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
 
 const QR_QUICK = [10, 20, 50, 100]; // dollars
 
-/**
- * A gateway credits nothing paid against its conditions: the member reads them and ticks that they accept,
- * every time (the server refuses a QR deposit without it).
- */
+/** A gateway credits nothing paid against its conditions: they stand on the form, above the pay button. */
 const QR_RULES: { Icon: LucideIcon; text: string }[] = [
   { Icon: Coins, text: "ชำระตามยอดที่ QR ล็อกไว้ ห้ามแก้ยอดเอง" },
   { Icon: Clock3, text: "ชำระภายใน 15 นาที ไม่ต้องแนบสลิป" },
   { Icon: Ban, text: "ห้ามโอนซ้ำ หรือใช้ QR และข้อมูลจากรายการเก่า ทุกครั้งต้องสร้างรายการใหม่" },
 ];
 
-function QrRules({ accepted, setAccepted, missing }: { accepted: boolean; setAccepted: (v: boolean) => void; missing: boolean }) {
+function QrRules() {
   const { t } = useI18n();
   const headingId = useId();
-  const errorId = useId();
   return (
     <section aria-labelledby={headingId} className="rounded-2xl border border-velvet-700 bg-velvet-950 p-3">
       <h3 id={headingId} className="flex items-center gap-2 text-[0.9375rem] font-semibold text-cream">
@@ -684,22 +680,6 @@ function QrRules({ accepted, setAccepted, missing }: { accepted: boolean; setAcc
         ))}
       </ul>
       <p className="mt-2 text-sm leading-snug text-coral text-pretty">{t("ไม่ทำตามเงื่อนไข จะไม่ได้รับเครดิต และขอคืนเงินไม่ได้ทุกกรณี")}</p>
-      <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-cream">
-        <input
-          type="checkbox"
-          checked={accepted}
-          onChange={(e) => setAccepted(e.target.checked)}
-          aria-invalid={missing || undefined}
-          aria-describedby={missing ? errorId : undefined}
-          className="size-5 shrink-0 accent-gold-400"
-        />
-        {t("ฉันอ่านและยอมรับเงื่อนไขการฝากผ่าน QR")}
-      </label>
-      {missing ? (
-        <p id={errorId} className="text-sm text-coral">
-          {t("อ่านและยอมรับเงื่อนไขการฝากผ่าน QR ก่อน")}
-        </p>
-      ) : null}
     </section>
   );
 }
@@ -727,8 +707,6 @@ function QrDepositForm({
   const channels = limits.channels ?? [];
   // The bank the money goes to (ABA or Woori); any bank's app can pay its KHQR.
   const [channel, setChannel] = useState<string | null>(channels[0]?.bank ?? null);
-  const [accepted, setAccepted] = useState(false);
-  const [missing, setMissing] = useState(false);
   const min = centsOfUnits(limits.min) / 100;
   const max = centsOfUnits(limits.max) / 100;
   const units = unitsTyped(amount);
@@ -743,11 +721,7 @@ function QrDepositForm({
       toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
-    if (!accepted) {
-      setMissing(true);
-      return;
-    }
-    void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, accepted, channel }), (r) => window.location.assign(r.data.payUrl));
+    void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, channel }), (r) => window.location.assign(r.data.payUrl));
   }
 
   return (
@@ -794,14 +768,7 @@ function QrDepositForm({
         }
       />
       {promoPicker}
-      <QrRules
-        accepted={accepted}
-        setAccepted={(v) => {
-          setAccepted(v);
-          if (v) setMissing(false);
-        }}
-        missing={missing}
-      />
+      <QrRules />
       <button type="submit" disabled={busy !== null} className="btn btn-lg btn-gold w-full">
         {busy === "qr" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <QrCode className="size-5" aria-hidden />}
         {/* The amount on the button: one last look before paying. */}
@@ -886,8 +853,7 @@ function PendingQr({ deposit, busy, run }: { deposit: NonNullable<Member["pendin
       return;
     }
     // The gateway gave no page yet (it answered slowly): ask again for this same deposit.
-    // The conditions were accepted when this deposit was made.
-    void run("pay", () => createGatewayDepositAction({ amount: usd(deposit.amount).replace(/,/g, ""), promotionId: null, lang: locale, accepted: true }), (r) => window.location.assign(r.data.payUrl));
+    void run("pay", () => createGatewayDepositAction({ amount: usd(deposit.amount).replace(/,/g, ""), promotionId: null, lang: locale }), (r) => window.location.assign(r.data.payUrl));
   }
 
   if (left === 0) {

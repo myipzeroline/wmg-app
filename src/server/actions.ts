@@ -315,15 +315,14 @@ export async function createGatewayDepositAction(input: {
   amount: number | string;
   promotionId?: number | null;
   lang?: string;
-  accepted: boolean;
+  /** no longer asked: the conditions are shown on the form (pages from before may still send it) */
+  accepted?: boolean;
   /** the bank the member pays into, for a gateway with several (abateleg: "ABA", "WOORI") */
   channel?: string | null;
 }): Promise<Result<{ payUrl: string }>> {
   const userId = await member();
   if (!userId) return signInFirst;
-  // The gateway credits nothing paid against its conditions (other account, other amount, late, repeated):
-  // no QR deposit is made until the member has accepted them.
-  if (input?.accepted !== true) return no("อ่านและยอมรับเงื่อนไขการฝากผ่าน QR ก่อน");
+  // The gateway's conditions (the locked amount, in time, never twice) are shown on the form; nothing to tick.
   const limit = await limitShared(`gateway-deposit:${userId}`, 8, 60_000);
   if (!limit.ok) return no("ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่");
   const promotionId = Number.isInteger(input?.promotionId) && Number(input.promotionId) > 0 ? Number(input.promotionId) : null;
