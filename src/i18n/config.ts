@@ -5,7 +5,7 @@ export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE = "th" satisfies Locale;
 
 /** Remembers the visitor's choice; the proxy reads it for unprefixed URLs. */
-export const LOCALE_COOKIE = "genz_locale";
+export const LOCALE_COOKIE = "wmg_locale";
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);

@@ -38,12 +38,12 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 
 /* ---------- sessions ---------- */
 
-export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-genz_session" : "genz_session";
+export const SESSION_COOKIE = process.env.NODE_ENV === "production" ? "__Host-wmg_session" : "wmg_session";
 export const SESSION_TTL = 30 * 86_400_000;
 /** The referral code a /r/<code> link remembers for the sign-up that follows (30 days). */
-export const REF_COOKIE = "genz_ref";
+export const REF_COOKIE = "wmg_ref";
 /** The campaign link a visitor followed last (app/c/[code]), remembered for 30 days for the sign-up that follows. */
-export const CAMPAIGN_COOKIE = "genz_campaign";
+export const CAMPAIGN_COOKIE = "wmg_campaign";
 /** A campaign link's code, as the back office makes them (its domain/campaigns.ts): 2 to 24 capitals, digits and inner dashes. */
 export const CAMPAIGN_CODE = /^[A-Z0-9][A-Z0-9-]{0,22}[A-Z0-9]$/;
 const TOUCH_EVERY = 5 * 60_000;
