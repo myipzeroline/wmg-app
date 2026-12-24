@@ -102,7 +102,7 @@ export function DailyCheckin() {
       {needsDeposit ? (
         <p className="mt-3 rounded-2xl border border-gold-700 bg-velvet-900 px-4 py-3 text-sm text-mist">
           {rich("ฝากเงินอีก {amount} ภายใน {days} วัน เพื่อเช็คอินวันนี้", {
-            amount: <strong className="font-semibold text-gold-300 tabular-nums">฿{formatMoney(c!.missing / 100, 0)}</strong>,
+            amount: <strong className="font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(c!.missing / 100, 0) })}</strong>,
             days: rules.withinDays,
           })}{" "}
           <a href={href("/wallet#deposit")} className="font-semibold text-gold-300 underline underline-offset-4">
@@ -160,7 +160,7 @@ export function DailyCheckin() {
       </ol>
       {rules.requireDeposit ? (
         <p className="mt-3 text-xs text-dust">
-          {t("เช็คอินได้เมื่อมียอดฝากรวมอย่างน้อย ฿{amount} ใน {days} วันล่าสุด", { amount: formatMoney(rules.minDeposit / 100, 0), days: rules.withinDays })}
+          {t("เช็คอินได้เมื่อมียอดฝากรวมอย่างน้อย {amount} เครดิต ใน {days} วันล่าสุด", { amount: formatMoney(rules.minDeposit / 100, 0), days: rules.withinDays })}
         </p>
       ) : null}
       {rulesSheet.sheet}

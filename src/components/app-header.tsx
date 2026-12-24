@@ -49,7 +49,7 @@ export function AppHeader({ fx }: { fx?: ReactNode }) {
               </>
             ) : (
               <span className="font-semibold tabular-nums">
-                {`฿${formatMoney(totalBalance(member) / 100, 0)}`}
+                {t("{amount} เครดิต", { amount: formatMoney(totalBalance(member) / 100, 0) })}
               </span>
             )}
           </button>

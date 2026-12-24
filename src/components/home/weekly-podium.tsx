@@ -96,7 +96,7 @@ export function WeeklyPodium({ board }: { board: TournamentBoard | null }) {
                     <RollingNumber
                       value={reveal === "ready" ? start : value}
                       decimals={decimals}
-                      prefix="฿"
+                      suffix={t("{amount} เครดิต", { amount: "" }).trim()}
                       className={cx("font-display leading-none font-bold", first ? "text-xl text-gold-300" : "text-base text-gold-200")}
                     />
                   </div>

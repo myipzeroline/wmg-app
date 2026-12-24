@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { centsOfDollarText, unitsOfCents } from "@/lib/credits";
 import { authLog, CAMPAIGN_COOKIE, changePassword, checkLogin, createSession, REF_COOKIE, registerMember, revokeSession, tagCampaign } from "@/server/auth";
 import { checkIn, claimMission, redeemItem, spinWheel } from "@/server/activities";
 import { cancelDeposit, claimReward, confirmDeposit, createDeposit, redeemVoucher, requestWithdrawal, setBankAccount, attachSlip } from "@/server/finance";
@@ -27,6 +28,7 @@ import { SITE } from "@/lib/site";
 import { isTransferGameId, MIN_MOVE_BAHT, parseMoveBaht, readTransferGames } from "@/lib/transfer-games";
 import { PRODUCT_NAME, type TransferProduct } from "@/server/transfer-api";
 import { balancesOf, ensureAccount, moveIn, moveOut, passwordOf, setPassword, type MoveError } from "@/server/transfer-games";
+import { cambodianMobile } from "@/lib/phone";
 
 /**
  * Everything the member site's screens do. Messages are Thai source text with their values; the
@@ -46,8 +48,6 @@ const no = (message: string, vars?: Record<string, string | number>, field?: str
   field,
 });
 const signInFirst = { ok: false as const, message: "กรุณาเข้าสู่ระบบก่อน", login: true };
-
-const PHONE = /^0[689]\d{8}$/;
 
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
 
@@ -69,9 +69,9 @@ async function signIn(userId: number, ip: string | null, userAgent: string | nul
 }
 
 export async function registerAction(input: { phone: string; password: string; referral?: string }): Promise<Result> {
-  const phone = String(input?.phone ?? "").replace(/\D/g, "");
+  const phone = cambodianMobile(input?.phone) ?? "";
   const password = String(input?.password ?? "");
-  if (!PHONE.test(phone)) return no("เบอร์มือถือต้องมี 10 หลัก ขึ้นต้นด้วย 06, 08 หรือ 09", undefined, "phone");
+  if (!phone) return no("กรอกเบอร์มือถือกัมพูชา 9–10 หลัก ขึ้นต้นด้วย 0 เช่น 012345678", undefined, "phone");
   if (password.length < 4 || password.length > 64) return no("รหัสผ่านต้องมี 4 ถึง 64 ตัวอักษร", undefined, "password");
   const { site } = await getSettings();
   if (!site.registrationOpen) return no("ปิดรับสมัครสมาชิกชั่วคราว กรุณาติดต่อแอดมิน");
@@ -102,9 +102,9 @@ export async function registerAction(input: { phone: string; password: string; r
 }
 
 export async function loginAction(input: { phone: string; password: string }): Promise<Result> {
-  const phone = String(input?.phone ?? "").replace(/\D/g, "");
+  const phone = cambodianMobile(input?.phone) ?? "";
   const password = String(input?.password ?? "");
-  if (!PHONE.test(phone)) return no("เบอร์มือถือต้องมี 10 หลัก ขึ้นต้นด้วย 06, 08 หรือ 09", undefined, "phone");
+  if (!phone) return no("กรอกเบอร์มือถือกัมพูชา 9–10 หลัก ขึ้นต้นด้วย 0 เช่น 012345678", undefined, "phone");
   if (!password) return no("กรอกรหัสผ่าน", undefined, "password");
   const client = await clientInfo();
   const r = await checkLogin(phone, password, client);
@@ -253,9 +253,10 @@ export async function createDepositAction(input: { amount: number; promotionId?:
   const limit = await limitShared(`deposit:${userId}`, 10, 10 * 60_000);
   if (!limit.ok) return no("สร้างรายการฝากบ่อยเกินไป ลองใหม่ในอีก {n} นาที", { n: minutes(limit.retryAfterMs) });
   const promotionId = Number.isInteger(input?.promotionId) && Number(input.promotionId) > 0 ? Number(input.promotionId) : null;
-  const r = await createDeposit(userId, Math.round(Number(input?.amount) * 100), promotionId);
-  if (!r.ok) return r;
-  return { ok: true, member: await memberState(userId) };
+  // Deposits come through KHQR only (abateleg, matched from the banks' Telegram notices): no slip deposits.
+  void createDeposit;
+  void promotionId;
+  return no("ฝากเงินผ่าน KHQR เท่านั้น");
 }
 
 export async function uploadSlipAction(form: FormData): Promise<Result> {
@@ -301,7 +302,7 @@ function walletReturnUrl(lang: unknown): string | null {
 }
 
 /** Start a QR deposit (or carry on with the open one) and get the payment gateway's page to send the member to. */
-export async function createGatewayDepositAction(input: { amount: number; promotionId?: number | null; lang?: string; accepted: boolean }): Promise<Result<{ payUrl: string }>> {
+export async function createGatewayDepositAction(input: { amount: number | string; promotionId?: number | null; lang?: string; accepted: boolean }): Promise<Result<{ payUrl: string }>> {
   const userId = await member();
   if (!userId) return signInFirst;
   // The gateway credits nothing paid against its conditions (other account, other amount, late, repeated):
@@ -310,7 +311,8 @@ export async function createGatewayDepositAction(input: { amount: number; promot
   const limit = await limitShared(`gateway-deposit:${userId}`, 8, 60_000);
   if (!limit.ok) return no("ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่");
   const promotionId = Number.isInteger(input?.promotionId) && Number(input.promotionId) > 0 ? Number(input.promotionId) : null;
-  const r = await createGatewayDeposit(userId, Math.round(Number(input?.amount) * 100), promotionId, walletReturnUrl(input?.lang));
+  const cents = centsOfDollarText(String(input?.amount ?? ""));
+  const r = await createGatewayDeposit(userId, cents === null ? -1 : unitsOfCents(cents), promotionId, walletReturnUrl(input?.lang));
   if (!r.ok) return r;
   return { ok: true, data: { payUrl: r.payUrl }, member: await memberState(userId) };
 }
@@ -332,15 +334,16 @@ export async function depositStatusAction(depositId: number): Promise<Result<{ s
   return status ? { ok: true, data: { status } } : no("ไม่พบรายการฝาก");
 }
 
-export async function withdrawAction(input: { amount: number }): Promise<Result> {
+export async function withdrawAction(input: { amount: number | string }): Promise<Result> {
   const userId = await member();
   if (!userId) return signInFirst;
   const limit = await limitShared(`withdraw:${userId}`, 6, 10 * 60_000);
   if (!limit.ok) return no("ส่งคำขอถี่เกินไป ลองใหม่ในอีก {n} นาที", { n: minutes(limit.retryAfterMs) });
   const client = await clientInfo();
-  const r = await requestWithdrawal(userId, Math.round(Number(input?.amount) * 100), client.ip);
+  const cents = centsOfDollarText(String(input?.amount ?? ""));
+  const r = await requestWithdrawal(userId, cents === null ? -1 : unitsOfCents(cents), client.ip);
   if (!r.ok) return r;
-  return { ok: true, message: "ส่งคำขอถอน ฿{amount} แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ", vars: { amount: Number(input.amount).toLocaleString("en-US") }, member: await fresh(userId) };
+  return { ok: true, message: "ส่งคำขอถอน ${amount} แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ", vars: { amount: ((cents ?? 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 }) }, member: await fresh(userId) };
 }
 
 export async function claimAction(from: "cashback" | "affiliate"): Promise<Result> {
@@ -351,7 +354,7 @@ export async function claimAction(from: "cashback" | "affiliate"): Promise<Resul
   if (!r.ok) return r;
   return {
     ok: true,
-    message: from === "cashback" ? "รับยอดเงินคืน ฿{amount} เป็นเครดิตแล้ว" : "รับค่าแนะนำ ฿{amount} เป็นเครดิตแล้ว",
+    message: from === "cashback" ? "รับยอดเงินคืน {amount} เครดิต เป็นเครดิตแล้ว" : "รับค่าแนะนำ {amount} เครดิต เป็นเครดิตแล้ว",
     vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) },
     member: await fresh(userId),
   };
@@ -364,7 +367,7 @@ export async function voucherAction(code: string): Promise<Result> {
   if (!limit.ok) return no("กรอกคูปองบ่อยเกินไป ลองใหม่ในอีก {n} นาที", { n: minutes(limit.retryAfterMs) });
   const r = await redeemVoucher(userId, String(code ?? "").slice(0, 30));
   if (!r.ok) return r;
-  return { ok: true, message: "ใช้คูปองแล้ว รับเครดิต ฿{amount}", vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) }, member: await fresh(userId) };
+  return { ok: true, message: "ใช้คูปองแล้ว รับเครดิต {amount} เครดิต", vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) }, member: await fresh(userId) };
 }
 
 /** A page of one of the member's histories (the wallet page's #history); the query is kept to lib/history's lists. */
@@ -450,7 +453,7 @@ const MOVE_REFUSAL: Record<MoveError, string> = {
   none: "ยังไม่มีบัญชี {game} กดเปิดบัญชีก่อน",
   disabled: "บัญชี {game} ของคุณถูกระงับ กรุณาติดต่อแอดมิน",
   member: "บัญชีของคุณใช้งานไม่ได้ในตอนนี้ กรุณาติดต่อแอดมิน",
-  amount: "โยกได้ครั้งละ ฿{min} ขึ้นไป เป็นบาทเต็ม",
+  amount: "โยกได้ครั้งละ {min} เครดิตขึ้นไป เป็นจำนวนเต็ม",
   balance: "ยอดเงินในกระเป๋าหลักไม่พอ",
   busy: "มีรายการโยกเงินกำลังทำอยู่ รอสักครู่แล้วลองใหม่",
   open: "มีรายการโยกเงินกำลังทำอยู่ รอสักครู่แล้วลองใหม่",
@@ -568,7 +571,7 @@ export async function transferMoveAction(input: { product: string; direction: "i
     r.status === "unknown"
       ? "ส่งคำสั่งแล้ว กำลังตรวจผลกับ {game} ยอดจะอัปเดตภายในไม่กี่นาที"
       : input.direction === "in"
-        ? "โยก ฿{amount} เข้า {game} แล้ว"
-        : "โยก ฿{amount} จาก {game} เข้ากระเป๋าหลักแล้ว";
+        ? "โยก {amount} เครดิต เข้า {game} แล้ว"
+        : "โยก {amount} เครดิต จาก {game} เข้ากระเป๋าหลักแล้ว";
   return { ok: true, message, vars: { game, amount: shown }, data: { status: r.status, amount: r.amount }, member: await fresh(who.userId) };
 }

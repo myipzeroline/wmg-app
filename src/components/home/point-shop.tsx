@@ -43,7 +43,7 @@ export function PointShop() {
       setMember(r.member);
       popup.reward({
         title: t("แลกแต้มสำเร็จ"),
-        amount: `฿${formatMoney(r.data.credit / 100, 0)}`,
+        amount: t("{amount} เครดิต", { amount: formatMoney(r.data.credit / 100, 0) }),
         message: t("เครดิตเข้าแล้ว พร้อมเล่นทุกค่าย"),
         action: { label: t("เข้าเล่นเลย"), href: "/#games" },
       });
@@ -87,7 +87,7 @@ export function PointShop() {
                 )}
               >
                 <GameIcon name="money-bag" size={40} className="size-10" />
-                <span className="font-display text-lg font-bold text-gold-300 tabular-nums">฿{formatMoney(item.credit / 100, 0)}</span>
+                <span className="font-display text-lg font-bold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(item.credit / 100, 0) })}</span>
                 <span className="text-sm text-mist tabular-nums">{t("{n} แต้ม", { n: item.points.toLocaleString("en-US") })}</span>
                 <span className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-full bg-gold-400 px-3 text-xs font-semibold text-gold-ink">
                   {busy === item.id ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : null}
@@ -103,7 +103,7 @@ export function PointShop() {
         {[
           shop.perMemberDaily > 0 ? t("แลกได้วันละ {n} ครั้ง", { n: shop.perMemberDaily }) : null,
           shop.turnoverX > 0 ? t("เครดิตที่ได้ต้องทำยอดเล่น {x} เท่าก่อนถอน", { x: shop.turnoverX }) : null,
-          shop.requireDeposit ? t("ต้องมียอดฝากอย่างน้อย ฿{amount} ใน {days} วันล่าสุด", { amount: formatMoney(shop.minDeposit / 100, 0), days: shop.withinDays }) : null,
+          shop.requireDeposit ? t("ต้องมียอดฝากอย่างน้อย {amount} เครดิต ใน {days} วันล่าสุด", { amount: formatMoney(shop.minDeposit / 100, 0), days: shop.withinDays }) : null,
         ]
           .filter(Boolean)
           .join(" · ")}

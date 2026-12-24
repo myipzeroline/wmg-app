@@ -43,7 +43,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   // Signed for this exact path (scheme, host and query are not part of it).
   const path = `/api/payments/${providerId}/${kind}/${token}`;
   const requestId = request.headers.get("x-request-id")?.slice(0, 100) ?? null;
-  if (!provider.verifyCallback(gw.creds, path, request.headers, body)) {
+  if (!provider.verifyCallback(gw.creds, path, request.headers, body, raw)) {
     console.warn(`[payments] gateway ${gw.id}: callback with a bad or stale signature (request ${requestId ?? "-"})`);
     return reply(401);
   }

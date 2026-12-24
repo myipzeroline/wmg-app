@@ -7,25 +7,26 @@ export interface Bank {
 }
 
 export const BANKS: Bank[] = [
-  { code: "kbank", hue: 150 },
-  { code: "scb", hue: 300 },
-  { code: "bbl", hue: 255 },
-  { code: "ktb", hue: 230 },
-  { code: "bay", hue: 85 },
-  { code: "ttb", hue: 245 },
-  { code: "gsb", hue: 340 },
-  { code: "baac", hue: 135 },
-  { code: "kkp", hue: 270 },
-  { code: "cimb", hue: 20 },
-  { code: "uob", hue: 260 },
-  { code: "lhb", hue: 200 },
-  { code: "ghb", hue: 40 },
-  { code: "icbc", hue: 25 },
-  { code: "tisco", hue: 250 },
-  { code: "ibank", hue: 150 },
-  { code: "tcrb", hue: 30 },
-  { code: "citi", hue: 245 },
-  { code: "hsbc", hue: 25 },
+  { code: "aba", hue: 229 },
+  { code: "acleda", hue: 112 },
+  { code: "wing", hue: 128 },
+  { code: "canadia", hue: 81 },
+  { code: "prasac", hue: 82 },
+  { code: "sathapana", hue: 250 },
+  { code: "hattha", hue: 199 },
+  { code: "cpbank", hue: 63 },
+  { code: "ppcb", hue: 248 },
+  { code: "chipmong", hue: 153 },
+  { code: "woori", hue: 240 },
+  { code: "ftb", hue: 258 },
+  { code: "vattanac", hue: 269 },
+  { code: "phillip", hue: 259 },
+  { code: "maybank", hue: 94 },
+  { code: "cimb", hue: 27 },
+  { code: "shinhan", hue: 242 },
+  { code: "jtrust", hue: 234 },
+  { code: "rhb", hue: 227 },
+  { code: "bred", hue: 256 },
 ];
 
 export const bankByCode = (code: string | null | undefined) => BANKS.find((b) => b.code === code);
@@ -36,9 +37,9 @@ export const bankByCode = (code: string | null | undefined) => BANKS.find((b) =>
  */
 export type BankListSetting = { on: string[]; order: string[] };
 
-/** The banks members could pick before the list could be changed; banks added since start switched off. */
+/** Cambodia's banks, every one open to members until staff change the list; banks added since start switched off. */
 export const DEFAULT_BANK_LIST: BankListSetting = {
-  on: ["kbank", "scb", "bbl", "ktb", "bay", "ttb", "gsb", "baac", "kkp", "cimb", "uob", "lhb", "ghb"],
+  on: ["aba", "acleda", "wing", "canadia", "prasac", "sathapana", "hattha", "cpbank", "ppcb", "chipmong", "woori", "ftb", "vattanac", "phillip", "maybank", "cimb", "shinhan", "jtrust", "rhb", "bred"],
   order: [],
 };
 
@@ -67,48 +68,50 @@ export function maskPhone(phone: string | null | undefined): string {
   return phone.length >= 10 ? `${phone.slice(0, 3)}-xxx-${phone.slice(-4)}` : phone;
 }
 
-/** Thai bank names, the member site's source language (other languages translate them in messages). */
+/** Each bank's name as it writes it (bank_names_and_sources.csv), the same in every language. */
 export const BANK_NAMES: Record<string, string> = {
-  kbank: "ธนาคารกสิกรไทย",
-  scb: "ธนาคารไทยพาณิชย์",
-  bbl: "ธนาคารกรุงเทพ",
-  ktb: "ธนาคารกรุงไทย",
-  bay: "ธนาคารกรุงศรีอยุธยา",
-  ttb: "ธนาคารทหารไทยธนชาต",
-  gsb: "ธนาคารออมสิน",
-  baac: "ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร",
-  kkp: "ธนาคารเกียรตินาคินภัทร",
-  cimb: "ธนาคารซีไอเอ็มบี ไทย",
-  uob: "ธนาคารยูโอบี",
-  lhb: "ธนาคารแลนด์ แอนด์ เฮ้าส์",
-  ghb: "ธนาคารอาคารสงเคราะห์",
-  icbc: "ธนาคารไอซีบีซี (ไทย)",
-  tisco: "ธนาคารทิสโก้",
-  ibank: "ธนาคารอิสลามแห่งประเทศไทย",
-  tcrb: "ธนาคารไทยเครดิต",
-  citi: "ธนาคารซิตี้แบงก์",
-  hsbc: "ธนาคารเอชเอสบีซี",
+  aba: "ABA Bank",
+  acleda: "ACLEDA Bank",
+  wing: "Wing Bank (Cambodia)",
+  canadia: "Canadia Bank",
+  prasac: "KB Prasac Bank",
+  sathapana: "Sathapana Bank",
+  hattha: "Hattha Bank",
+  cpbank: "Cambodia Post Bank",
+  ppcb: "PPCBank",
+  chipmong: "Chip Mong Bank",
+  woori: "Woori Bank (Cambodia)",
+  ftb: "FTB Bank",
+  vattanac: "Vattanac Bank",
+  phillip: "Phillip Bank",
+  maybank: "Maybank (Cambodia)",
+  cimb: "CIMB Bank",
+  shinhan: "Shinhan Bank (Cambodia)",
+  jtrust: "J Trust Royal Bank",
+  rhb: "RHB Bank (Cambodia)",
+  bred: "BRED Bank (Cambodia)",
 };
 
-/** Short Thai names for the bank picker's tiles (translated in messages like the full names). */
+/** Short names for the bank picker's tiles, the same in every language. */
 export const BANK_SHORT: Record<string, string> = {
-  kbank: "กสิกรไทย",
-  scb: "ไทยพาณิชย์",
-  bbl: "กรุงเทพ",
-  ktb: "กรุงไทย",
-  bay: "กรุงศรี",
-  ttb: "ทีทีบี",
-  gsb: "ออมสิน",
-  baac: "ธ.ก.ส.",
-  kkp: "เกียรตินาคินภัทร",
-  cimb: "ซีไอเอ็มบี",
-  uob: "ยูโอบี",
-  lhb: "แลนด์ แอนด์ เฮ้าส์",
-  ghb: "ธอส.",
-  icbc: "ไอซีบีซี",
-  tisco: "ทิสโก้",
-  ibank: "ไอแบงก์",
-  tcrb: "ไทยเครดิต",
-  citi: "ซิตี้แบงก์",
-  hsbc: "เอชเอสบีซี",
+  aba: "ABA",
+  acleda: "ACLEDA",
+  wing: "Wing",
+  canadia: "Canadia",
+  prasac: "KB Prasac",
+  sathapana: "Sathapana",
+  hattha: "Hattha",
+  cpbank: "Post Bank",
+  ppcb: "PPCBank",
+  chipmong: "Chip Mong",
+  woori: "Woori",
+  ftb: "FTB",
+  vattanac: "Vattanac",
+  phillip: "Phillip",
+  maybank: "Maybank",
+  cimb: "CIMB",
+  shinhan: "Shinhan",
+  jtrust: "J Trust",
+  rhb: "RHB",
+  bred: "BRED",
 };

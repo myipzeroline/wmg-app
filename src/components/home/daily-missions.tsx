@@ -17,7 +17,8 @@ import { SectionHeading } from "../section-heading";
 import { useActivityRules } from "./activity-rules";
 
 /** Satang as baht, whole unless there are satang: 30000 → "฿300" */
-const baht = (satang: number) => `฿${formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2)}`;
+const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
+  t("{amount} เครดิต", { amount: formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2) });
 
 const ICON: Record<MissionKind, GameIconName> = { deposit: "wallet", play: "slot-machine", checkin: "calendar", spin: "wheel" };
 
@@ -42,6 +43,7 @@ export function DailyMissions() {
   const { member } = useAppState();
   const { openAuth } = useUI();
   const { t, href } = useI18n();
+  const baht = creditsOf(t);
   const [pending, setPending] = useState<string | null>(null);
   const rulesSheet = useActivityRules("missions");
 

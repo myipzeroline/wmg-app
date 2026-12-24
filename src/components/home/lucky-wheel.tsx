@@ -137,7 +137,7 @@ export function LuckyWheel() {
     if (won.prize > 0 && !reduced && wheelRef.current) void burst(originOf(wheelRef.current, 0.42));
   }
 
-  const label = (amount: number) => (amount > 0 ? `฿${formatMoney(amount / 100, 0)}` : t("ลองใหม่"));
+  const label = (amount: number) => (amount > 0 ? t("{amount} เครดิต", { amount: formatMoney(amount / 100, 0) }) : t("ลองใหม่"));
   const sub = (amount: number) => (amount === 0 ? t("ครั้งหน้า") : amount === top ? t("รางวัลใหญ่") : t("เครดิต"));
 
   return (
@@ -279,7 +279,7 @@ export function LuckyWheel() {
                       <GameIcon name="party" size={24} className="size-6" />
                       {t("ยินดีด้วย คุณได้รับ")}
                     </p>
-                    <p className="gold-type mt-1 font-display text-[1.75rem] leading-tight font-bold">{t("เครดิตฟรี ฿{amount}", { amount: formatMoney(result.prize / 100, 0) })}</p>
+                    <p className="gold-type mt-1 font-display text-[1.75rem] leading-tight font-bold">{t("เครดิตฟรี {amount} เครดิต", { amount: formatMoney(result.prize / 100, 0) })}</p>
                     <p className="mt-1 text-sm text-mist">{t("เครดิตเข้าแล้ว")}</p>
                   </>
                 )}

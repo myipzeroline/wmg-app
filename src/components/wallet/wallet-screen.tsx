@@ -1,5 +1,6 @@
 "use client";
 
+import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents } from "@/lib/credits";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -63,6 +64,18 @@ import { BankLogo } from "@/components/bank-logo";
 import { ArtImage } from "@/lib/theme-art-context";
 
 const baht = (satang: number, decimals: 0 | 2 = 2) => formatMoney(satang / 100, decimals);
+/** Stored units as plain dollars, "12.50", for the forms' limits. */
+const usd = (units: number) => (centsOfUnits(units) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** What a typed dollar amount makes in stored units (null unless whole cents). */
+const unitsTyped = (text: string) => {
+  const cents = centsOfDollarText(text);
+  return cents === null ? null : unitsOfCents(cents);
+};
+/** Dollars as a member types them: digits and one point, two decimals at most. */
+const dollarInput = (text: string) => {
+  const [whole = "", ...rest] = text.replace(/[^\d.]/g, "").split(".");
+  return rest.length ? `${whole.slice(0, 7)}.${rest.join("").slice(0, 2)}` : whole.slice(0, 7);
+};
 
 /**
  * Run an action and take the member state it returns. A refusal pops up (signed out: why, with the way
@@ -339,7 +352,7 @@ function BalanceCard({ member }: { member: Member }) {
   return (
     <section aria-label={t("ยอดเงิน")} className="rounded-3xl border border-gold-700 bg-[linear-gradient(160deg,var(--color-ruby-800),var(--color-velvet-900))] p-4">
       <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
-      <p className="mt-1 text-[2rem] leading-none font-semibold text-cream tabular-nums">{`฿${baht(totalBalance(member))}`}</p>
+      <p className="mt-1 text-[2rem] leading-none font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(totalBalance(member)) })}</p>
       {/* Points, cashback and referral earnings live on the Rewards tab; the turnover still owed, on Withdraw */}
     </section>
   );
@@ -403,7 +416,7 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
     event.preventDefault();
     const value = Number(amount);
     if (!Number.isInteger(value) || value <= 0) {
-      toast.error(t("กรอกจำนวนเงินเป็นบาทเต็ม"));
+      toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
     void run("create", () => createDepositAction({ amount: value, promotionId }));
@@ -432,13 +445,13 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
               amount={amount}
               setAmount={setAmount}
               quick={QUICK}
-              placeholder={wallet ? t("ขั้นต่ำ {min} บาท", { min: baht(wallet.depositMin, 0) }) : "100"}
+              placeholder={wallet ? t("ขั้นต่ำ ${min}", { min: usd(wallet.depositMin) }) : "10"}
               error={
                 wallet && amount !== ""
                   ? Number(amount) * 100 < wallet.depositMin
-                    ? t("ฝากขั้นต่ำ {amount} บาท", { amount: baht(wallet.depositMin, 0) })
+                    ? t("ฝากขั้นต่ำ ${amount}", { amount: usd(wallet.depositMin) })
                     : Number(amount) * 100 > wallet.depositMax
-                      ? t("ฝากได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(wallet.depositMax, 0) })
+                      ? t("ฝากได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(wallet.depositMax) })
                       : null
                   : null
               }
@@ -511,14 +524,15 @@ function AmountField({
 }) {
   const { t } = useI18n();
   const errorId = useId();
+  const units = unitsTyped(amount);
   return (
     <>
       <label className="block">
-        <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">{t("จำนวนเงิน (บาท)")}</span>
+        <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">{t("จำนวนเงิน ($)")}</span>
         <input
-          inputMode="numeric"
+          inputMode="decimal"
           value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
+          onChange={(e) => setAmount(dollarInput(e.target.value))}
           placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
@@ -528,13 +542,15 @@ function AmountField({
           <span id={errorId} className="mt-1.5 block text-sm text-coral">
             {error}
           </span>
+        ) : units !== null ? (
+          <span className="mt-1.5 block text-sm text-gold-300 tabular-nums">{t("ได้ {credits} เครดิต", { credits: formatCredits(units) })}</span>
         ) : null}
       </label>
       {quick.length > 0 ? (
         <div className="grid grid-cols-4 gap-2">
           {quick.map((q) => (
             <button key={q} type="button" onClick={() => setAmount(String(q))} className={cx("btn min-h-11 text-sm", amount === String(q) ? "btn-gold" : "btn-outline")}>
-              {q.toLocaleString("en-US")}
+              {`$${q.toLocaleString("en-US")}`}
             </button>
           ))}
         </div>
@@ -611,8 +627,8 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
             </span>
             <span className="block text-xs text-mist">
               {t("โบนัส {pct}%", { pct: p.bonusPercent })}
-              {p.maxBonus > 0 ? ` · ${t("สูงสุด ฿{amount}", { amount: baht(p.maxBonus, 0) })}` : ""}
-              {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ ฿{amount}", { amount: baht(p.minDeposit, 0) })}` : ""}
+              {p.maxBonus > 0 ? ` · ${t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus, 0) })}` : ""}
+              {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit, 0) })}` : ""}
               {p.turnoverX > 0 ? ` · ${t("ทำยอดเล่น {x} เท่าก่อนถอน", { x: p.turnoverX })}` : ""}
             </span>
           </span>
@@ -622,19 +638,15 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
   );
 }
 
-/** The gateway takes whole hundreds of baht (or exactly 50). */
-const qrAmountOk = (bahtValue: number) => Number.isInteger(bahtValue) && bahtValue > 0 && (bahtValue % 100 === 0 || bahtValue === 50);
-const QR_QUICK = [50, 100, 500, 1000];
-const QR_AMOUNT_RULE = "ยอดฝากผ่าน QR ต้องเป็น 50 บาท หรือหาร 100 ลงตัว เช่น 100, 500, 1,000";
+const QR_QUICK = [10, 20, 50, 100]; // dollars
 
 /**
- * ZeroGatePay credits nothing paid against its conditions, and refunds nothing either: the member
- * reads them and ticks that they accept, every time (the server refuses a QR deposit without it).
+ * A gateway credits nothing paid against its conditions: the member reads them and ticks that they accept,
+ * every time (the server refuses a QR deposit without it).
  */
 const QR_RULES: { Icon: LucideIcon; text: string }[] = [
-  { Icon: Landmark, text: "โอนจากบัญชีที่ผูกไว้เท่านั้น" },
-  { Icon: Coins, text: "โอนให้ตรงยอดที่หน้าชำระเงินแสดงทุกสตางค์ ห้ามเกินหรือขาด" },
-  { Icon: Clock3, text: "โอนและแนบสลิปในหน้าชำระเงินภายใน 10 นาที" },
+  { Icon: Coins, text: "ชำระตามยอดที่ QR ล็อกไว้ ห้ามแก้ยอดเอง" },
+  { Icon: Clock3, text: "ชำระภายใน 15 นาที ไม่ต้องแนบสลิป" },
   { Icon: Ban, text: "ห้ามโอนซ้ำ หรือใช้ QR และข้อมูลจากรายการเก่า ทุกครั้งต้องสร้างรายการใหม่" },
 ];
 
@@ -699,30 +711,25 @@ function QrDepositForm({
   const { t, locale } = useI18n();
   const [accepted, setAccepted] = useState(false);
   const [missing, setMissing] = useState(false);
-  const min = limits.min / 100;
-  const max = limits.max / 100;
-  const value = Number(amount);
-  const offStep = amount !== "" && value > 0 && !qrAmountOk(value);
-  const ready = qrAmountOk(value) && value >= min && value <= max;
+  const min = centsOfUnits(limits.min) / 100;
+  const max = centsOfUnits(limits.max) / 100;
+  const units = unitsTyped(amount);
+  const ready = units !== null && units >= limits.min && units <= limits.max;
 
   // The money must come from the member's own account: bind it first (it also receives withdrawals).
   if (!member.bank) return <BankForm intro={t("ผูกบัญชีธนาคารของคุณก่อน ใช้ทั้งโอนฝากผ่าน QR และรับเงินถอน ชื่อบัญชีต้องตรงกับชื่อของคุณ ตั้งได้ครั้งเดียว")} />;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!Number.isInteger(value) || value <= 0) {
-      toast.error(t("กรอกจำนวนเงินเป็นบาทเต็ม"));
-      return;
-    }
-    if (!qrAmountOk(value)) {
-      toast.error(t(QR_AMOUNT_RULE));
+    if (units === null) {
+      toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
     if (!accepted) {
       setMissing(true);
       return;
     }
-    void run("qr", () => createGatewayDepositAction({ amount: value, promotionId, lang: locale, accepted }), (r) => window.location.assign(r.data.payUrl));
+    void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, accepted }), (r) => window.location.assign(r.data.payUrl));
   }
 
   return (
@@ -730,7 +737,7 @@ function QrDepositForm({
       <div className="flex items-center gap-3 rounded-2xl bg-velvet-950 p-3 text-sm">
         <BankLogo code={member.bank.code} size={36} />
         <div className="min-w-0">
-          <p className="text-xs text-mist">{t("โอนจากบัญชีนี้เท่านั้น")}</p>
+          <p className="text-xs text-mist">{t("บัญชีรับเงินถอนของคุณ")}</p>
           <p className="truncate font-semibold text-cream">
             {t(BANK_NAMES[member.bank.code] ?? member.bank.code)} <span className="font-normal text-mist tabular-nums">{member.bank.account}</span>
           </p>
@@ -740,16 +747,15 @@ function QrDepositForm({
         amount={amount}
         setAmount={setAmount}
         quick={QR_QUICK.filter((q) => q >= min && q <= max)}
-        placeholder={t("ขั้นต่ำ {min} บาท", { min: baht(limits.min, 0) })}
+        placeholder={t("ขั้นต่ำ ${min}", { min: usd(limits.min) })}
         error={
-          amount !== "" && value < min
-            ? t("ฝากขั้นต่ำ {amount} บาท", { amount: baht(limits.min, 0) })
-            : amount !== "" && value > max
-              ? t("ฝากได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(limits.max, 0) })
+          units !== null && units < limits.min
+            ? t("ฝากขั้นต่ำ ${amount}", { amount: usd(limits.min) })
+            : units !== null && units > limits.max
+              ? t("ฝากได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(limits.max) })
               : null
         }
       />
-      {offStep ? <p className="-mt-1 text-sm text-coral">{t(QR_AMOUNT_RULE)}</p> : null}
       {promoPicker}
       <QrRules
         accepted={accepted}
@@ -762,11 +768,11 @@ function QrDepositForm({
       <button type="submit" disabled={busy !== null} className="btn btn-lg btn-gold w-full">
         {busy === "qr" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <QrCode className="size-5" aria-hidden />}
         {/* The amount on the button: one last look before paying. */}
-        {ready ? t("ชำระ ฿{amount} ด้วย QR", { amount: value.toLocaleString("en-US") }) : t("ชำระเงินด้วย QR")}
+        {ready ? t("ชำระ ${amount} ด้วย KHQR", { amount: usd(units) }) : t("ชำระเงินด้วย QR")}
       </button>
       <ul className="flex flex-col gap-1 text-xs text-dust">
-        <li>{t("สแกน QR ด้วยแอปธนาคารของบัญชีที่ผูกไว้ เครดิตเข้าอัตโนมัติทันทีที่ชำระสำเร็จ")}</li>
-        <li>{t("ฝากได้ครั้งละ ฿{min} ถึง ฿{max}", { min: baht(limits.min, 0), max: baht(limits.max, 0) })}</li>
+        <li>{t("สแกน KHQR ด้วยแอปธนาคารใดก็ได้ เครดิตเข้าเองทันทีที่ชำระสำเร็จ: $1 = {rate} เครดิต", { rate: CREDITS_PER_DOLLAR })}</li>
+        <li>{t("ฝากได้ครั้งละ ${min} ถึง ${max}", { min: usd(limits.min), max: usd(limits.max) })}</li>
       </ul>
     </form>
   );
@@ -793,7 +799,7 @@ function useDepositWatch(deposit: { id: number; amount: number }, slow: boolean,
               popup.success({
                 key: `deposit-${deposit.id}`,
                 title: t("เงินเข้าแล้ว!"),
-                amount: `฿${baht(deposit.amount, deposit.amount % 100 === 0 ? 0 : 2)}`,
+                amount: t("{amount} เครดิต", { amount: baht(deposit.amount, deposit.amount % 100 === 0 ? 0 : 2) }),
                 message: t("เครดิตกำลังเข้า พร้อมเล่นทุกค่าย"),
                 action: { label: t("เข้าเล่นเลย"), href: "/#games" },
               });
@@ -836,14 +842,14 @@ function PendingQr({ deposit, busy, run }: { deposit: NonNullable<Member["pendin
     }
     // The gateway gave no page yet (it answered slowly): ask again for this same deposit.
     // The conditions were accepted when this deposit was made.
-    void run("pay", () => createGatewayDepositAction({ amount: deposit.amount / 100, promotionId: null, lang: locale, accepted: true }), (r) => window.location.assign(r.data.payUrl));
+    void run("pay", () => createGatewayDepositAction({ amount: usd(deposit.amount).replace(/,/g, ""), promotionId: null, lang: locale, accepted: true }), (r) => window.location.assign(r.data.payUrl));
   }
 
   if (left === 0) {
     return (
       <div className="flex flex-col gap-3">
         <p role="status" className="rounded-2xl bg-velvet-950 p-3 text-sm leading-relaxed text-pretty text-mist">
-          {t("หมดเวลาชำระ ฿{amount} ห้ามโอนเข้ารายการนี้อีก ถ้าโอนไปก่อนหมดเวลา ระบบจะตรวจสอบและเติมเครดิตให้อัตโนมัติ", { amount: baht(deposit.amount, 0) })}
+          {t("หมดเวลาชำระ ${amount} ห้ามชำระ QR นี้อีก ถ้าชำระไปก่อนหมดเวลา ระบบจะตรวจสอบและเติมเครดิตให้อัตโนมัติ", { amount: usd(deposit.amount) })}
         </p>
         <button type="button" disabled={busy !== null} onClick={() => void run("cancel", () => cancelDepositAction(deposit.id))} className="btn btn-lg btn-gold w-full">
           {busy === "cancel" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowDownToLine className="size-5" aria-hidden />}
@@ -858,7 +864,7 @@ function PendingQr({ deposit, busy, run }: { deposit: NonNullable<Member["pendin
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-velvet-950 py-3 pr-4 pl-4">
         <div>
           <p className="text-sm text-mist">{t("ยอดฝากผ่าน QR")}</p>
-          <p className="font-display text-[1.75rem] leading-tight font-bold text-gold-300 tabular-nums">฿{baht(deposit.amount, 0)}</p>
+          <p className="font-display text-[1.75rem] leading-tight font-bold text-gold-300 tabular-nums">{formatDollars(deposit.amount)}</p>
         </div>
         {deposit.logo ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -925,7 +931,7 @@ function PendingDeposit({
       <div role="status" className="flex items-center gap-3 rounded-2xl bg-velvet-950 p-3">
         <LoaderCircle className="size-6 shrink-0 animate-spin text-gold-400" aria-hidden />
         <div>
-          <p className="font-semibold text-cream">{t("รอเจ้าหน้าที่ตรวจสอบ ฿{amount}", { amount: baht(deposit.amount) })}</p>
+          <p className="font-semibold text-cream">{t("รอเจ้าหน้าที่ตรวจสอบ {amount} เครดิต", { amount: baht(deposit.amount) })}</p>
           <p className="text-sm text-mist">{t("เครดิตจะเข้าอัตโนมัติเมื่ออนุมัติ")}</p>
         </div>
       </div>
@@ -937,8 +943,8 @@ function PendingDeposit({
       <div className="flex flex-col gap-3">
         <p role="status" className="rounded-2xl bg-velvet-950 p-3 text-sm text-mist">
           {deposit.auto
-            ? t("รายการฝาก ฿{amount} หมดเวลาโอนแล้ว ถ้าโอนไปแล้วไม่เกิน 30 นาที ระบบยังเติมเครดิตให้เอง หรือติดต่อแอดมินพร้อมสลิป", { amount: baht(deposit.amount) })
-            : t("รายการฝาก ฿{amount} หมดเวลาโอนแล้ว ถ้าโอนไปแล้วกรุณาติดต่อแอดมินพร้อมสลิป", { amount: baht(deposit.amount) })}
+            ? t("รายการฝาก {amount} เครดิต หมดเวลาโอนแล้ว ถ้าโอนไปแล้วไม่เกิน 30 นาที ระบบยังเติมเครดิตให้เอง หรือติดต่อแอดมินพร้อมสลิป", { amount: baht(deposit.amount) })
+            : t("รายการฝาก {amount} เครดิต หมดเวลาโอนแล้ว ถ้าโอนไปแล้วกรุณาติดต่อแอดมินพร้อมสลิป", { amount: baht(deposit.amount) })}
         </p>
         <button type="button" disabled={busy !== null} onClick={() => void run("cancel", () => cancelDepositAction(deposit.id))} className="btn btn-lg btn-gold w-full">
           {busy === "cancel" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowDownToLine className="size-5" aria-hidden />}
@@ -999,7 +1005,7 @@ function PendingDeposit({
               () => ({
                 tone: "info",
                 title: t("แจ้งโอนแล้ว"),
-                amount: `฿${amountText}`,
+                amount: t("{amount} เครดิต", { amount: amountText }),
                 message: t("รอเจ้าหน้าที่ตรวจสอบ เครดิตจะเข้าอัตโนมัติเมื่ออนุมัติ"),
               }),
             )
@@ -1020,7 +1026,7 @@ function PendingDeposit({
           {t("ยอดที่ต้องโอน")}
         </h3>
         <div className="flex items-center justify-between gap-2 rounded-2xl bg-velvet-950 py-2 pr-1 pl-4">
-          <span className="font-display text-[1.75rem] font-bold text-gold-300 tabular-nums">฿{baht(deposit.amount)}</span>
+          <span className="font-display text-[1.75rem] font-bold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: baht(deposit.amount) })}</span>
           <button type="button" onClick={() => copy(amountText, "ยอดเงิน")} className="btn btn-ghost min-h-11 text-sm">
             <Copy className="size-4" aria-hidden />
             {t("คัดลอก")}
@@ -1155,25 +1161,27 @@ function WithdrawCard({ member }: { member: Member }) {
   const { busy, run } = useRun();
   const [amount, setAmount] = useState("");
   const wallet = site?.wallet;
-  const value = Number(amount);
+  const units = unitsTyped(amount);
   // What the member holds right now (the server has the last word).
   const available: number | null = totalBalance(member);
   const timesLeft = wallet ? Math.max(0, wallet.withdrawPerDay - member.withdrawalsToday) : 1;
   const amountError =
     amount === "" || !wallet
       ? null
-      : value * 100 < wallet.withdrawMin
-        ? t("ถอนขั้นต่ำ {amount} บาท", { amount: baht(wallet.withdrawMin, 0) })
-        : value * 100 > wallet.withdrawMax
-          ? t("ถอนได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(wallet.withdrawMax, 0) })
-          : available !== null && value * 100 > available
-            ? t("ยอดเงินไม่พอ (มี ฿{amount})", { amount: baht(available) })
+      : units === null
+        ? t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง")
+        : units < wallet.withdrawMin
+          ? t("ถอนขั้นต่ำ ${amount}", { amount: usd(wallet.withdrawMin) })
+          : units > wallet.withdrawMax
+            ? t("ถอนได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(wallet.withdrawMax) })
+            : available !== null && units > available
+              ? t("ยอดเงินไม่พอ (ถอนได้สูงสุด ${amount})", { amount: usd(available) })
             : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!Number.isInteger(value) || value <= 0) {
-      toast.error(t("กรอกจำนวนเงินเป็นบาทเต็ม"));
+    if (units === null) {
+      toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
     if (amountError) {
@@ -1182,12 +1190,12 @@ function WithdrawCard({ member }: { member: Member }) {
     }
     void run(
       "withdraw",
-      () => withdrawAction({ amount: value }),
+      () => withdrawAction({ amount }),
       () => setAmount(""),
       () => ({
         tone: "info",
         title: t("ส่งคำขอถอนแล้ว"),
-        amount: `฿${value.toLocaleString("en-US")}`,
+        amount: formatDollars(units),
         message: t("รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ"),
       }),
     );
@@ -1205,7 +1213,7 @@ function WithdrawCard({ member }: { member: Member }) {
       {member.turnoverRequired > 0 ? (
         // Why a withdrawal may be refused, where the member is about to ask for one, and which bonuses it comes from
         <div className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist">
-          <p>{t("ต้องทำยอดเล่นอีก ฿{amount} จากโบนัสก่อนถอนเงิน (อัปเดตจากรายงานของแต่ละค่ายทุก 10 นาที)", { amount: baht(member.turnoverRequired) })}</p>
+          <p>{t("ต้องทำยอดเล่นอีก {amount} เครดิต จากโบนัสก่อนถอนเงิน (อัปเดตจากรายงานของแต่ละค่ายทุก 10 นาที)", { amount: baht(member.turnoverRequired) })}</p>
           <Link href={href("/help#turnover")} className="mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-gold-300 underline underline-offset-4 hover:text-gold-200">
             {t("เทิร์นคืออะไร คิดยังไง")}
           </Link>
@@ -1220,7 +1228,7 @@ function WithdrawCard({ member }: { member: Member }) {
                       {b.note ? ` · ${t(b.note)}` : ""}
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      ฿{baht(b.amount, 0)} · {shortDate.format(new Date(b.at))}
+                      {t("{amount} เครดิต", { amount: baht(b.amount, 0) })} · {shortDate.format(new Date(b.at))}
                     </span>
                   </li>
                 ))}
@@ -1241,12 +1249,12 @@ function WithdrawCard({ member }: { member: Member }) {
             </div>
           </div>
           <label className="block">
-            <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">{t("จำนวนเงินที่ถอน (บาท)")}</span>
+            <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">{t("จำนวนเงินที่ถอน ($)")}</span>
             <input
               inputMode="numeric"
               value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
-              placeholder={wallet ? t("ขั้นต่ำ {min} บาท", { min: baht(wallet.withdrawMin, 0) }) : "100"}
+              onChange={(e) => setAmount(dollarInput(e.target.value))}
+              placeholder={wallet ? t("ขั้นต่ำ ${min}", { min: usd(wallet.withdrawMin) }) : "10"}
               aria-invalid={amountError ? true : undefined}
               aria-describedby={amountError ? withdrawErrorId : undefined}
               className="field-input text-lg tabular-nums"
@@ -1268,7 +1276,7 @@ function WithdrawCard({ member }: { member: Member }) {
           </button>
           <ul className="flex flex-col gap-1 text-xs text-dust">
             <li>{t("ออกจากหน้าเล่นที่เปิดค้างไว้ก่อนกดถอน เพื่อให้ดึงเครดิตกลับมาได้ครบ")}</li>
-            {wallet ? <li>{t("ถอนได้ครั้งละ ฿{min} ถึง ฿{max} วันละ {n} ครั้ง", { min: baht(wallet.withdrawMin, 0), max: baht(wallet.withdrawMax, 0), n: wallet.withdrawPerDay })}</li> : null}
+            {wallet ? <li>{t("ถอนได้ครั้งละ ${min} ถึง ${max} วันละ {n} ครั้ง", { min: usd(wallet.withdrawMin), max: usd(wallet.withdrawMax), n: wallet.withdrawPerDay })}</li> : null}
             <li>{t("เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น ต้องการเปลี่ยนบัญชีกรุณาติดต่อแอดมิน")}</li>
           </ul>
         </form>
@@ -1323,7 +1331,7 @@ function BankForm({ intro }: { intro?: string }) {
   // The rules the server checks too, shown under each field once the member has tried.
   const errors = {
     bank: bankCode ? null : t("เลือกธนาคาร"),
-    account: account.length >= 10 && account.length <= 15 ? null : t("เลขบัญชีต้องเป็นตัวเลข 10 ถึง 15 หลัก"),
+    account: account.length >= 8 && account.length <= 16 ? null : t("เลขบัญชีต้องเป็นตัวเลข 8 ถึง 16 หลัก"),
     name: trimmed.length >= 4 && trimmed.includes(" ") ? null : t("กรอกชื่อและนามสกุลตามบัญชีธนาคาร"),
   };
   const show = (field: keyof typeof errors) => (tried ? errors[field] : null);
@@ -1410,19 +1418,19 @@ function RewardsCard({ member }: { member: Member }) {
         </p>
         {site?.points.enabled && site.points.every > 0 && site.points.points > 0 ? (
           <p className="mt-1 text-xs text-dust">
-            {t("ฝากทุก ฿{amount} ได้ {n} แต้ม ใช้หมุนกงล้อหรือแลกเป็นเครดิตได้ที่หน้าแรก", { amount: formatMoney(site.points.every / 100, 0), n: site.points.points })}
+            {t("ฝากทุก {amount} เครดิต ได้ {n} แต้ม ใช้หมุนกงล้อหรือแลกเป็นเครดิตได้ที่หน้าแรก", { amount: formatMoney(site.points.every / 100, 0), n: site.points.points })}
           </p>
         ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-dust">{t("คืนยอดเสียรายสัปดาห์")}</p>
-          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">฿{baht(member.cashback)}</p>
+          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(member.cashback) })}</p>
           <button type="button" disabled={busy !== null || member.cashback < 100} onClick={() =>
               void run("cashback", () => claimAction("cashback"), undefined, (r) => ({
                 tone: "reward",
                 title: t("รับยอดเงินคืนแล้ว"),
-                amount: `฿${r.vars?.amount ?? ""}`,
+                amount: t("{amount} เครดิต", { amount: r.vars?.amount ?? "" }),
                 message: t("เครดิตเข้าแล้ว พร้อมเล่นทุกค่าย"),
                 action: { label: t("เข้าเล่นเลย"), href: "/#games" },
               }))
@@ -1433,12 +1441,12 @@ function RewardsCard({ member }: { member: Member }) {
         </div>
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-dust">{t("ค่าแนะนำเพื่อน")}</p>
-          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">฿{baht(member.affiliate)}</p>
+          <p className="mt-0.5 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(member.affiliate) })}</p>
           <button type="button" disabled={busy !== null || member.affiliate < 100} onClick={() =>
               void run("affiliate", () => claimAction("affiliate"), undefined, (r) => ({
                 tone: "reward",
                 title: t("รับค่าแนะนำแล้ว"),
-                amount: `฿${r.vars?.amount ?? ""}`,
+                amount: t("{amount} เครดิต", { amount: r.vars?.amount ?? "" }),
                 message: t("เครดิตเข้าแล้ว พร้อมเล่นทุกค่าย"),
                 action: { label: t("เข้าเล่นเลย"), href: "/#games" },
               }))
@@ -1459,7 +1467,7 @@ function RewardsCard({ member }: { member: Member }) {
             tone: "reward",
             mood: "wow",
             title: t("ใช้คูปองสำเร็จ"),
-            amount: `฿${r.vars?.amount ?? ""}`,
+            amount: t("{amount} เครดิต", { amount: r.vars?.amount ?? "" }),
             message: t("เครดิตเข้าแล้ว พร้อมเล่นทุกค่าย"),
             action: { label: t("เข้าเล่นเลย"), href: "/#games" },
           }));

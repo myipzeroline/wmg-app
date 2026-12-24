@@ -6,6 +6,8 @@ type RollingNumberProps = {
   value: number;
   decimals?: 0 | 2;
   prefix?: string;
+  /** after the number, e.g. the unit ("credits") */
+  suffix?: string;
   className?: string;
 };
 
@@ -13,7 +15,7 @@ type RollingNumberProps = {
  * Odometer-style number. Each digit is a vertical strip that slides to its value,
  * keyed from the right so columns persist when the number grows.
  */
-export function RollingNumber({ value, decimals = 2, prefix = "", className }: RollingNumberProps) {
+export function RollingNumber({ value, decimals = 2, prefix = "", suffix = "", className }: RollingNumberProps) {
   const text = formatMoney(value, decimals);
   const chars = [...text];
 
@@ -22,6 +24,7 @@ export function RollingNumber({ value, decimals = 2, prefix = "", className }: R
       <span className="sr-only">
         {prefix}
         {text}
+        {suffix ? ` ${suffix}` : null}
       </span>
       <span className="roll" aria-hidden>
         {prefix ? <span className="mr-[0.06em]">{prefix}</span> : null}
@@ -40,6 +43,7 @@ export function RollingNumber({ value, decimals = 2, prefix = "", className }: R
           }
           return <span key={`s${position}`}>{char}</span>;
         })}
+        {suffix ? <span className="ml-[0.25em]">{suffix}</span> : null}
       </span>
     </span>
   );

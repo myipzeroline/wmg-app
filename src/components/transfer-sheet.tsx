@@ -138,7 +138,7 @@ function OpenAccount({ game, rate, onOpened }: { game: TransferGameId; rate: num
       <ul className="flex list-disc flex-col gap-1.5 rounded-2xl bg-velvet-950 py-3 pr-4 pl-8 text-sm text-mist marker:text-gold-400">
         <li>{t("เปิดบัญชีฟรีในปุ่มเดียว ได้ยูสเซอร์และรหัสผ่านสำหรับเข้าแอป {game} ทันที", { game: name })}</li>
         <li>{t("โยกเงินจากกระเป๋าหลักเข้าเกมส์ และโยกกลับได้ตลอดเวลา")}</li>
-        <li>{t("฿{rate} = 1 เครดิตในเกมส์", { rate })}</li>
+        <li>{t("{rate} เครดิต = 1 เครดิตในเกมส์", { rate })}</li>
       </ul>
       <button type="button" disabled={busy} onClick={create} className="btn btn-lg btn-ruby w-full">
         {busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <KeyRound className="size-5" aria-hidden />}
@@ -247,7 +247,7 @@ function GameAccount({
   const room = direction === "in" ? wholeBaht(main) : wholeBaht(inGame);
   const typed = Number(amount || 0);
   const amountError =
-    amount === "" ? null : typed < MIN_MOVE_BAHT ? t("ขั้นต่ำ ฿{min}", { min: MIN_MOVE_BAHT }) : typed > room ? (direction === "in" ? t("ยอดเงินในกระเป๋าหลักไม่พอ") : t("เครดิตใน {game} ไม่พอ", { game: name })) : null;
+    amount === "" ? null : typed < MIN_MOVE_BAHT ? t("ขั้นต่ำ {min} เครดิต", { min: MIN_MOVE_BAHT }) : typed > room ? (direction === "in" ? t("ยอดเงินในกระเป๋าหลักไม่พอ") : t("เครดิตใน {game} ไม่พอ", { game: name })) : null;
 
   async function move(all = false) {
     if (busy || (!all && (amount === "" || amountError))) return;
@@ -311,7 +311,7 @@ function GameAccount({
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="text-xs text-mist">{t("กระเป๋าหลัก")}</p>
-          <p className="mt-1 text-lg font-semibold text-cream tabular-nums">฿{baht(main)}</p>
+          <p className="mt-1 text-lg font-semibold text-cream tabular-nums">{t("{amount} เครดิต", { amount: baht(main) })}</p>
         </div>
         <div className="rounded-2xl bg-velvet-950 p-3">
           <p className="flex items-center justify-between text-xs text-mist">
@@ -322,7 +322,7 @@ function GameAccount({
           </p>
           {balance?.ok ? (
             <>
-              <p className="mt-1 text-lg font-semibold text-gold-300 tabular-nums">฿{baht(balance.balance)}</p>
+              <p className="mt-1 text-lg font-semibold text-gold-300 tabular-nums">{t("{amount} เครดิต", { amount: baht(balance.balance) })}</p>
               <p className="text-xs text-dust tabular-nums">{t("{n} เครดิต", { n: credits(balance.credits) })}</p>
             </>
           ) : (
@@ -333,7 +333,7 @@ function GameAccount({
       {member && member.transfer.inFlight > 0 ? (
         <p role="status" className="-mt-2 flex items-center gap-2 text-sm text-mist">
           <LoaderCircle className="size-4 shrink-0 animate-spin text-gold-400" aria-hidden />
-          {t("฿{amount} กำลังโยกเข้าเกมส์ รอตรวจผลสักครู่", { amount: baht(member.transfer.inFlight) })}
+          {t("{amount} เครดิต กำลังโยกเข้าเกมส์ รอตรวจผลสักครู่", { amount: baht(member.transfer.inFlight) })}
         </p>
       ) : null}
       {balance?.ok && balance.inGame ? <p className="-mt-2 text-sm text-coral">{t("คุณกำลังเล่นอยู่ใน {game} ออกจากเกมส์ก่อนโยกเงินออก", { game: name })}</p> : null}
@@ -368,14 +368,14 @@ function GameAccount({
         </div>
         <label className="block" htmlFor={amountId}>
           <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">
-            {direction === "in" ? t("จำนวนเงินที่โยกเข้า {game} (บาท)", { game: name }) : t("จำนวนเงินที่โยกออกจาก {game} (บาท)", { game: name })}
+            {direction === "in" ? t("จำนวนที่โยกเข้า {game} (เครดิต)", { game: name }) : t("จำนวนที่โยกออกจาก {game} (เครดิต)", { game: name })}
           </span>
           <input
             id={amountId}
             inputMode="numeric"
             value={amount}
             onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
-            placeholder={t("ขั้นต่ำ {min} บาท", { min: MIN_MOVE_BAHT })}
+            placeholder={t("ขั้นต่ำ {min} เครดิต", { min: MIN_MOVE_BAHT })}
             aria-invalid={amountError ? true : undefined}
             className="field-input text-lg tabular-nums"
           />
@@ -395,7 +395,7 @@ function GameAccount({
               onClick={() => (direction === "out" ? void move(true) : setAmount(String(room)))}
               className={cx("btn col-span-4 min-h-11 text-sm", direction === "in" && amount === String(room) ? "btn-gold" : "btn-outline")}
             >
-              {direction === "out" ? t("โยกออกทั้งหมด ฿{amount}", { amount: baht(inGame) }) : t("ทั้งหมด ฿{amount}", { amount: room.toLocaleString("en-US") })}
+              {direction === "out" ? t("โยกออกทั้งหมด {amount} เครดิต", { amount: baht(inGame) }) : t("ทั้งหมด {amount} เครดิต", { amount: room.toLocaleString("en-US") })}
             </button>
           </div>
         ) : null}
@@ -424,7 +424,7 @@ function GameAccount({
       ) : null}
 
       <ul className="flex flex-col gap-1 text-xs text-dust">
-        <li>{t("฿{rate} = 1 เครดิตในเกมส์ เครดิตใน {game} ใช้เล่นในแอป {game} เท่านั้น", { game: name, rate })}</li>
+        <li>{t("{rate} เครดิต = 1 เครดิตในเกมส์ เครดิตใน {game} ใช้เล่นในแอป {game} เท่านั้น", { game: name, rate })}</li>
         <li>{t("ถอนเงิน: โยกเครดิตออกมาที่กระเป๋าหลักก่อน แล้วถอนจากกระเป๋าหลัก")}</li>
         {counted ? (
           <li>{t("ยอดเล่นใน {game} นับเป็นเทิร์นโบนัสและยอดสะสมด้วย อัปเดตทุก 5 นาที", { game: name })}</li>

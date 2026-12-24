@@ -83,7 +83,8 @@ function statusLabel(tab: HistoryTab, status: HistoryStatus) {
   return "คืนเงินแล้ว";
 }
 
-const baht = (satang: number) => `฿${formatMoney(Math.abs(satang) / 100)}`;
+const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
+  t("{amount} เครดิต", { amount: formatMoney(Math.abs(satang) / 100) });
 
 type Loaded = { key: string; page: HistoryPage } | { key: string; failed: true };
 
@@ -385,6 +386,7 @@ export function HistoryView({ tab, filter, range, typed, page, result, waiting, 
 /** One entry: what it was, when, its status and amount; it opens to its details. */
 function Entry({ tab, item, when, doneWhen }: { tab: HistoryTab; item: HistoryItem; when: string; doneWhen: string | null }) {
   const { t } = useI18n();
+  const baht = creditsOf(t);
   const kind = KIND[item.kind];
   const game = item.game ? TRANSFER_GAME_NAME[item.game] : null;
   const title =

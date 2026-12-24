@@ -40,8 +40,8 @@ export default async function PromotionsPage() {
       p.birthday ? t("กรอกวันเกิดที่หน้ากระเป๋าเงิน แท็บบัญชี ไว้ล่วงหน้าอย่างน้อย 30 วัน") : null,
       p.streakDays > 0 ? t("ฝากทุกวันติดต่อกัน {n} วัน รับโบนัสในวันที่ {n}", { n: p.streakDays }) : null,
       p.bonusPercent > 0 ? t("โบนัส {pct}%", { pct: p.bonusPercent }) : null,
-      p.bonusPercent > 0 && p.maxBonus > 0 ? t("สูงสุด ฿{amount}", { amount: baht(p.maxBonus) }) : null,
-      p.minDeposit > 0 ? t("ฝากขั้นต่ำ ฿{amount}", { amount: baht(p.minDeposit) }) : null,
+      p.bonusPercent > 0 && p.maxBonus > 0 ? t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus) }) : null,
+      p.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit) }) : null,
       p.bonusPercent > 0 && p.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: p.turnoverX }) : null,
       p.oncePerUser ? t("รับได้ครั้งเดียวต่อบัญชี") : null,
     ].filter((x): x is string => x !== null);
@@ -111,7 +111,7 @@ function Example({ p, t }: { p: Promotion; t: (key: string, vars?: Record<string
   return (
     <p className="mt-3 rounded-2xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist text-pretty">
       <span className="font-semibold text-gold-300">{t("ตัวอย่าง")}</span>{" "}
-      {t("ฝาก ฿{deposit} ได้โบนัส ฿{bonus} ต้องมียอดเล่นรวม ฿{play} ก่อนถอน (ยอดฝาก+โบนัส × {x})", {
+      {t("ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต ต้องมียอดเล่นรวม {play} เครดิต ก่อนถอน (ยอดฝาก+โบนัส × {x})", {
         deposit: baht(deposit),
         bonus: baht(bonus),
         play: baht(play),

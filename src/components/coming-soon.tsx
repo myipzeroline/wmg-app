@@ -36,7 +36,7 @@ export async function ComingSoon({ mascot, art, title, body }: ComingSoonProps) 
         </Link>
         <ContactButton className="btn btn-lg btn-outline">
           <MessageCircle className="size-5" aria-hidden />
-          {t("ทักแอดมินทาง LINE")}
+          {t("ทักแอดมินทาง Telegram")}
         </ContactButton>
       </div>
     </section>

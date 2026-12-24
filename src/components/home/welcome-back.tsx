@@ -96,7 +96,7 @@ function Offer({
   const { t, href } = useI18n();
   const terms = [
     offer.minDeposit > 0
-      ? t("ฝากขั้นต่ำ ฿{amount}", { amount: baht(offer.minDeposit) })
+      ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(offer.minDeposit) })
       : null,
     offer.turnoverX > 0
       ? t("ทำยอดเล่น {x} เท่าก่อนถอน", { x: offer.turnoverX })
@@ -115,7 +115,7 @@ function Offer({
         </p>
         {offer.maxBonus > 0 ? (
           <p className="mt-1.5 text-sm text-cream tabular-nums">
-            {t("สูงสุด ฿{amount}", { amount: baht(offer.maxBonus) })}
+            {t("สูงสุด {amount} เครดิต", { amount: baht(offer.maxBonus) })}
           </p>
         ) : null}
         {terms.length > 0 ? (

@@ -3,10 +3,9 @@ export const SITE = {
   name: "WinMega",
   /** The public address (links in metadata, share text): NEXT_PUBLIC_SITE_URL in .env.local */
   url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:4200",
-  /** Fallback only: the LINE ID staff set in the back office (/settings) is what screens show. */
-  lineId: "@pussykh",
 } as const;
 
-export function lineShareUrl(text: string) {
-  return `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+/** A Telegram share of `url` with `text` (Telegram shows the link, then the text). */
+export function telegramShareUrl(url: string, text: string) {
+  return `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
 }

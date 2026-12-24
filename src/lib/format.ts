@@ -1,3 +1,5 @@
+import { maskMobile } from "./phone";
+
 const money2 = new Intl.NumberFormat("th-TH", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -10,18 +12,18 @@ export function formatMoney(value: number, decimals: 0 | 2 = 2) {
   return (decimals === 2 ? money2 : money0).format(value);
 }
 
-/** "0812345678" -> "08x-xxx-5678" */
-/** A bank account number as Thai banks print it (10 digits: 123-4-56789-0); other lengths as they are. */
+/** A bank account number in groups of three, as Cambodian banks print it (000 123 456); short ones as they are. */
 export function formatAccountNo(account: string) {
   const d = account.replace(/\D/g, "");
-  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 4)}-${d.slice(4, 9)}-${d.slice(9)}` : account;
+  return d.length >= 8 ? d.replace(/(\d{3})(?=\d)/g, "$1 ") : account;
 }
 
 /** What to paste into a banking app's account field: the digits alone. */
 export const accountDigits = (account: string) => account.replace(/\D/g, "") || account;
 
+/** "012345678" -> "01x-xxx-678" (src/lib/phone.ts) */
 export function maskPhone(phone: string) {
-  return `${phone.slice(0, 2)}x-xxx-${phone.slice(-4)}`;
+  return maskMobile(phone);
 }
 
 /** Local calendar day, e.g. "2026-12-07" */

@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gamepad2, Gift, History, KeyRound, MessageCircle, Sparkles, UserPlus, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gamepad2, Gift, History, KeyRound, Send, Sparkles, UserPlus, type LucideIcon } from "lucide-react";
+import { CREDITS_PER_DOLLAR } from "@/lib/credits";
 import type { ReactNode } from "react";
 import type { GameIconName } from "@/components/game-icon";
 import { useI18n } from "@/i18n/client";
 import type { Vars } from "@/i18n/translate";
 import { formatMoney } from "@/lib/format";
-import { lineChatUrl, useSiteInfo } from "@/lib/site-info";
-import { SITE } from "@/lib/site";
+import { telegramChatUrl, useSiteInfo } from "@/lib/site-info";
 import { useAppState } from "@/lib/store";
 import { MIN_MOVE_BAHT, TRANSFER_GAME_IDS, TRANSFER_GAME_NAME } from "@/lib/transfer-games";
 import { useUI } from "@/lib/ui";
@@ -29,7 +29,7 @@ export const HELP_CATEGORIES: readonly { id: HelpCategory; label: string; icon: 
   { id: "rewards", label: "โปรและรางวัล", icon: "gift" },
 ];
 
-export type HelpAction = { label: string; Icon: LucideIcon; tone?: "line" } & ({ href: string; external?: boolean } | { onClick: () => void });
+export type HelpAction = { label: string; Icon: LucideIcon; tone?: "telegram" } & ({ href: string; external?: boolean } | { onClick: () => void });
 
 /** One part of an answer: a paragraph, numbered steps, a worked example, or a line about the member themself. */
 export type HelpBlock =
@@ -50,7 +50,8 @@ export interface HelpItem {
 }
 
 /** Satang as baht, whole unless there are satang: 50000 → "฿500" */
-const baht = (satang: number) => `฿${formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2)}`;
+const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
+  t("{amount} เครดิต", { amount: formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2) });
 /** Basis points as a percentage: 80 → "0.8", 500 → "5" */
 const pct = (bp: number) => String(Math.round(bp) / 100);
 const gold = (value: ReactNode) => <strong className="font-semibold whitespace-nowrap text-gold-300 tabular-nums">{value}</strong>;
@@ -59,8 +60,9 @@ export function useHelpItems(): HelpItem[] {
   const site = useSiteInfo();
   const { member } = useAppState();
   const { t, rich, href } = useI18n();
+  const baht = creditsOf(t);
   const { openAuth, openTransfer } = useUI();
-  const lineId = site?.lineId || SITE.lineId;
+  const chat = telegramChatUrl(site?.telegram ?? "");
   // Pussy888 and 918Kiss, when staff show them: played in their own apps, with money moved in.
   const appGames = TRANSFER_GAME_IDS.filter((id) => site?.transferGames[id]?.live);
   const appNames = appGames.map((id) => TRANSFER_GAME_NAME[id]).join(" / ");
@@ -78,7 +80,8 @@ export function useHelpItems(): HelpItem[] {
     return { id, category, question: t(question), blocks, text: texts.join(" "), actions };
   };
 
-  const line: HelpAction = { label: t("แชทกับแอดมินทาง LINE"), Icon: MessageCircle, href: lineChatUrl(lineId), external: true, tone: "line" };
+  // The admin on Telegram, once staff have set where.
+  const contact: HelpAction[] = chat ? [{ label: t("แชทกับแอดมินทาง Telegram"), Icon: Send, href: chat, external: true, tone: "telegram" }] : [];
   const wallet = site?.wallet;
   const hasQr = (site?.gateways.length ?? 0) > 0;
   const items: HelpItem[] = [];
@@ -101,7 +104,7 @@ export function useHelpItems(): HelpItem[] {
           items: [
             say("เลือกหมวดด้านบน หรือพิมพ์ชื่อค่ายหรือเกมส์ในช่องค้นหา"),
             say("กดค่ายที่ชอบ ถ้าค่ายมีหลายเกมส์ให้เลือกเกมส์ก่อน ระบบพาเข้าเล่นทันที"),
-            say("เครดิตที่ฝากเข้าให้อัตโนมัติ 1 บาท = 1 เครดิต กดปุ่มกลับในหน้าเล่นเพื่อกลับมาที่เว็บ"),
+            say("เครดิตบนเว็บใช้เล่นได้ทันที 1 เครดิตบนเว็บ = 1 เครดิตในเกม กดปุ่มกลับในหน้าเล่นเพื่อกลับมาที่เว็บ"),
           ],
         },
         ...(appGames.length > 0 ? [{ kind: "p" as const, node: say("ยกเว้น {games} ที่เล่นผ่านแอปของเกมส์เอง กดการ์ดเกมส์บนหน้าแรกเพื่อเปิดบัญชีและโยกเงิน", { games: appNames }) }] : []),
@@ -120,7 +123,7 @@ export function useHelpItems(): HelpItem[] {
                 items: [
                   say("กดการ์ดเกมส์บนหน้าแรก แล้วกด “เปิดบัญชี” ได้ยูสเซอร์และรหัสผ่านสำหรับเข้าแอปทันที"),
                   say("ดาวน์โหลดแอปจากปุ่มในหน้าต่างเดียวกัน แล้วเข้าสู่ระบบในแอปด้วยยูสเซอร์และรหัสผ่านนั้น"),
-                  say("โยกเงินจากกระเป๋าหลักเข้าเกมส์ ครั้งละ ฿{min} ขึ้นไป เครดิตเข้าแอปทันที", { min: MIN_MOVE_BAHT }),
+                  say("โยกเงินจากกระเป๋าหลักเข้าเกมส์ ครั้งละ {min} เครดิต ขึ้นไป เครดิตเข้าแอปทันที", { min: MIN_MOVE_BAHT }),
                   say("จะถอนเงิน ออกจากเกมส์ในแอปก่อน แล้วโยกเครดิตกลับมาที่กระเป๋าหลัก จากนั้นถอนได้ตามปกติ"),
                 ],
               },
@@ -150,7 +153,7 @@ export function useHelpItems(): HelpItem[] {
         {
           kind: "steps",
           items: [
-            ...(hasQr ? [say("“ฝากผ่าน QR”: ใส่ยอดแล้วสแกนจ่ายจากแอปธนาคาร เครดิตเข้าเองอัตโนมัติ ยอดต้องเป็น 50 บาท หรือหาร 100 ลงตัว")] : []),
+            ...(hasQr ? [say("“ฝากผ่าน KHQR”: ใส่ยอดเป็นดอลลาร์ แล้วสแกนจ่ายจากแอปธนาคารใดก็ได้ เครดิตเข้าเองอัตโนมัติ $1 = {rate} เครดิต", { rate: CREDITS_PER_DOLLAR })] : []),
             wallet?.depositWindowMin
               ? say("“โอนผ่านธนาคาร”: ระบบแสดงบัญชีและยอดที่ต้องโอน โอนให้ตรงทุกสตางค์จากบัญชีที่ผูกไว้ ภายใน {n} นาที", { n: wallet.depositWindowMin })
               : say("“โอนผ่านธนาคาร”: ระบบแสดงบัญชีและยอดที่ต้องโอน โอนให้ตรงทุกสตางค์จากบัญชีที่ผูกไว้"),
@@ -164,16 +167,16 @@ export function useHelpItems(): HelpItem[] {
       blocks: [
         { kind: "p", node: say("ตรวจ 3 อย่างนี้ก่อน") },
         { kind: "steps", items: [say("โอนจากบัญชีที่ผูกไว้กับเว็บ"), say("ยอดตรงกับที่หน้าชำระเงินแสดงทุกสตางค์"), say("โอนภายในเวลาที่หน้าชำระเงินกำหนด")] },
-        { kind: "p", node: say("ถ้ารายการหมดเวลาแต่คุณโอนไปแล้วไม่เกิน {n} นาที ระบบยังเติมเครดิตให้เอง ถ้าครบทุกข้อแล้วยังไม่เข้า ส่งสลิปให้แอดมินทาง LINE", { n: 30 }) },
+        { kind: "p", node: say("ถ้ารายการหมดเวลาแต่คุณโอนไปแล้วไม่เกิน {n} นาที ระบบยังเติมเครดิตให้เอง ถ้าครบทุกข้อแล้วยังไม่เข้า ส่งสลิปให้แอดมินทาง Telegram", { n: 30 }) },
       ],
-      actions: [line, ...(member ? [{ label: t("ดูประวัติการฝาก"), Icon: History, href: href(walletHref("history", "deposit")) }] : [])],
+      actions: [...contact, ...(member ? [{ label: t("ดูประวัติการฝาก"), Icon: History, href: href(walletHref("history", "deposit")) }] : [])],
     })),
     item("deposit-account", "deposit", "โอนจากบัญชีของคนอื่นได้ไหม", () => ({
       blocks: [
         { kind: "p", node: say("ไม่ได้ ต้องโอนจากบัญชีที่ผูกไว้เท่านั้น ระบบจับคู่เงินเข้ากับบัญชีของคุณ เงินที่โอนจากบัญชีอื่นจะไม่เข้าเครดิตเอง") },
         { kind: "p", node: say("ถ้าเผลอโอนจากบัญชีอื่น ติดต่อแอดมินพร้อมสลิปทันที") },
       ],
-      actions: [line],
+      actions: contact,
     })),
   );
 
@@ -194,7 +197,7 @@ export function useHelpItems(): HelpItem[] {
         { kind: "p", node: say("เมื่อรับโบนัสหรือรางวัล ต้องมียอดเล่นครบตามเงื่อนไข (เรียกว่า “เทิร์น”) ก่อนถอน ยอดเล่นอัปเดตจากรายงานของแต่ละค่ายทุก {n} นาที", { n: 10 }) },
         {
           kind: "example",
-          node: say("ฝาก {deposit} รับโบนัส {bonus} โปรเทิร์น {x} เท่า ต้องมียอดเล่น (1,000 + 500) × 3 = {total} ก่อนถอน", { deposit: "฿1,000", bonus: "฿500", x: 3, total: "฿4,500" }),
+          node: say("ฝาก {deposit} รับโบนัส {bonus} โปรเทิร์น {x} เท่า ต้องมียอดเล่น (1,000 + 500) × 3 = {total} ก่อนถอน", { deposit: baht(100_000), bonus: baht(50_000), x: 3, total: baht(450_000) }),
         },
         ...(member
           ? member.turnoverRequired > 0
@@ -206,7 +209,7 @@ export function useHelpItems(): HelpItem[] {
     })),
     item("withdraw-account", "withdraw", "ถอนเข้าบัญชีอื่นได้ไหม", () => ({
       blocks: [{ kind: "p", node: say("ไม่ได้ เงินถอนโอนเข้าบัญชีที่ผูกไว้เท่านั้น เพื่อความปลอดภัยของเงินคุณ ถ้าต้องการเปลี่ยนบัญชี ติดต่อแอดมินเพื่อยืนยันตัวตนก่อน") }],
-      actions: [line],
+      actions: contact,
     })),
   );
 
@@ -214,8 +217,8 @@ export function useHelpItems(): HelpItem[] {
 
   items.push(
     item("forgot", "account", "ลืมรหัสผ่านเข้าเว็บ", () => ({
-      blocks: [{ kind: "p", node: say("ทักแอดมินทาง LINE แจ้งเบอร์ที่สมัคร แอดมินจะยืนยันตัวตนแล้วตั้งรหัสผ่านใหม่ให้ เข้าได้แล้วเปลี่ยนเป็นรหัสของคุณเองที่ “เปลี่ยนรหัสผ่านเว็บ”") }],
-      actions: [line],
+      blocks: [{ kind: "p", node: say("ทักแอดมินทาง Telegram แจ้งเบอร์ที่สมัคร แอดมินจะยืนยันตัวตนแล้วตั้งรหัสผ่านใหม่ให้ เข้าได้แล้วเปลี่ยนเป็นรหัสของคุณเองที่ “เปลี่ยนรหัสผ่านเว็บ”") }],
+      actions: contact,
     })),
     item("game-login", "account", "ต้องมียูสหรือรหัสแยกแต่ละค่ายไหม", () => ({
       blocks: [
@@ -228,7 +231,7 @@ export function useHelpItems(): HelpItem[] {
     })),
     item("bank-change", "account", "ผูกบัญชีธนาคารผิด หรืออยากเปลี่ยนบัญชี", () => ({
       blocks: [{ kind: "p", node: say("บัญชีธนาคารตั้งได้ครั้งเดียว และชื่อบัญชีต้องตรงกับชื่อของคุณ ถ้าต้องการแก้ไขหรือเปลี่ยน ติดต่อแอดมินเพื่อยืนยันตัวตน") }],
-      actions: [line],
+      actions: contact,
     })),
     item("history", "account", "ดูประวัติฝาก ถอน โยกเงิน และรางวัลได้ที่ไหน", () => ({
       blocks: [

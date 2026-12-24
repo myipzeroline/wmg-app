@@ -30,7 +30,7 @@ export function ReviewNotices() {
     }
     // A popup each, oldest first: money news is the one thing a member must not miss.
     for (const r of member.recentReviews.filter((x) => x.at > seen).reverse()) {
-      const amount = `฿${baht(r.amount)}`;
+      const amount = t("{amount} เครดิต", { amount: baht(r.amount) });
       const why = r.note ? { label: t("เหตุผล"), text: r.note } : null;
       if (r.kind === "withdraw" && r.status === "approved") {
         popup.success({ key: r.id, mood: "love", title: t("ถอนเงินสำเร็จ"), amount, message: t("โอนเข้าบัญชีของคุณแล้ว ตรวจดูได้ในแอปธนาคาร") });

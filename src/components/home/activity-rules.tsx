@@ -45,7 +45,8 @@ const JOIN: Record<RulesTopic, string> = {
 };
 
 /** Satang as baht, whole unless there are satang: 8000 → "฿80", 12550 → "฿125.50" */
-const baht = (satang: number) => `฿${formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2)}`;
+const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
+  t("{amount} เครดิต", { amount: formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2) });
 /** Basis points as a percentage: 80 → "0.8%", 500 → "5%" */
 const percent = (bp: number) => `${Math.round(bp) / 100}%`;
 const count = (n: number) => n.toLocaleString("en-US");
@@ -236,6 +237,7 @@ function Example({ lines }: { lines: ReactNode[] }) {
 
 /** Every way points come in, as staff have them set: deposits, the daily check-in, daily missions. */
 function earnings(site: SiteInfo, t: ReturnType<typeof useI18n>["t"], rich: ReturnType<typeof useI18n>["rich"]): ReactNode[] {
+  const baht = creditsOf(t);
   const p = site.points;
   return [
     p.enabled && p.every > 0 && p.points > 0 ? rich("ฝากเงินทุก {amount} ได้ {n} แต้ม (นับจากยอดฝาก ไม่นับโบนัส)", { amount: strong(baht(p.every)), n: strong(count(p.points)) }) : null,
@@ -246,6 +248,7 @@ function earnings(site: SiteInfo, t: ReturnType<typeof useI18n>["t"], rich: Retu
 
 function ShopRules({ site }: { site: SiteInfo }) {
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const shop = site.shop;
   const cheapest = Math.min(...shop.items.map((i) => i.points));
   return (
@@ -290,6 +293,7 @@ function ShopRules({ site }: { site: SiteInfo }) {
 
 function TournamentRules({ site }: { site: SiteInfo }) {
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const tour = site.tournament!;
   const total = tour.prizes.reduce((sum, p) => sum + p, 0);
   return (
@@ -376,6 +380,7 @@ function MissionRules({ site }: { site: SiteInfo }) {
 
 function CheckinRules({ site }: { site: SiteInfo }) {
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const c = site.checkin;
   const days = c.rewards.length;
   const total = c.rewards.reduce((sum, points) => sum + points, 0);
@@ -454,6 +459,7 @@ function CheckinRules({ site }: { site: SiteInfo }) {
 
 function WheelRules({ site }: { site: SiteInfo }) {
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const w = site.wheel;
   const p = site.points;
   const pointsOn = p.enabled && p.every > 0 && p.points > 0;
@@ -528,6 +534,7 @@ function WheelRules({ site }: { site: SiteInfo }) {
 function VipRules({ site }: { site: SiteInfo }) {
   const { member } = useAppState();
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const levels = site.levels;
   if (!levels) return null;
   const tiers = levels.tiers;
@@ -560,7 +567,7 @@ function VipRules({ site }: { site: SiteInfo }) {
       <Block title={t("วิธีเลื่อนระดับ")}>
         <Steps
           items={[
-            t("เล่นบนเว็บ ยอดเล่นทุกบาทนับสะสมให้อัตโนมัติ"),
+            t("เล่นบนเว็บ ยอดเล่นทุกเครดิตนับสะสมให้อัตโนมัติ"),
             t("ยอดเล่นสะสมถึงเกณฑ์ ระบบเลื่อนระดับให้เอง ไม่ต้องกดรับ"),
             maxBonus > 0 ? t("รับโบนัสเลื่อนระดับ พร้อมสิทธิ์ของระดับใหม่") : t("ได้สิทธิ์ของระดับใหม่"),
           ]}
@@ -639,6 +646,7 @@ function VipRules({ site }: { site: SiteInfo }) {
 function ReferralRules({ site }: { site: SiteInfo }) {
   const { member } = useAppState();
   const { t, rich } = useI18n();
+  const baht = creditsOf(t);
   const { aff1Bp, aff2Bp } = site.rewards;
   const share = (bets: number, bp: number) => baht(Math.round((bets * bp) / 10_000));
 
@@ -651,7 +659,7 @@ function ReferralRules({ site }: { site: SiteInfo }) {
       <Block title={t("วิธีรับค่าคอม")}>
         <Steps
           items={[
-            t("คัดลอกลิงก์ชวนเพื่อน หรือแชร์ทาง LINE"),
+            t("คัดลอกลิงก์ชวนเพื่อน หรือแชร์ทาง Telegram"),
             member
               ? rich("เพื่อนสมัครผ่านลิงก์ หรือกรอกรหัสผู้แนะนำ {code} ตอนสมัคร", { code: strong(member.refCode) })
               : t("เพื่อนสมัครผ่านลิงก์ หรือกรอกรหัสผู้แนะนำของคุณตอนสมัคร"),
@@ -666,7 +674,7 @@ function ReferralRules({ site }: { site: SiteInfo }) {
             rich("ได้ {pct} จากทุกยอดเล่นของเพื่อนที่คุณชวน", { pct: strong(percent(aff1Bp)) }),
             aff2Bp > 0 ? rich("ได้เพิ่ม {pct} จากยอดเล่นของเพื่อนที่เพื่อนคุณชวนมาอีกทอด", { pct: strong(percent(aff2Bp)) }) : null,
             t("ค่าคอมของแต่ละวัน เข้ากระเป๋าค่าแนะนำในวันถัดไป"),
-            rich("กด {button} ที่หน้าฝาก-ถอน เพื่อรับค่าคอมเป็นเครดิต ขั้นต่ำ ฿1", { button: control(t("รับเป็นเครดิต")) }),
+            rich("กด {button} ที่หน้าฝาก-ถอน เพื่อรับค่าคอมเป็นเครดิต ขั้นต่ำ 1 เครดิต", { button: control(t("รับเป็นเครดิต")) }),
             t("เพื่อนกดลิงก์แล้วสมัครภายใน 30 วัน ก็ยังนับเป็นเพื่อนที่คุณชวน"),
           ]}
         />

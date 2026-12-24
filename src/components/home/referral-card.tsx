@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useI18n } from "@/i18n/client";
 import { formatMoney } from "@/lib/format";
-import { SITE, lineShareUrl } from "@/lib/site";
+import { SITE, telegramShareUrl } from "@/lib/site";
 import { useSiteInfo } from "@/lib/site-info";
 import { useAppState } from "@/lib/store";
 import { useUI } from "@/lib/ui";
@@ -96,13 +96,13 @@ export function ReferralCard() {
               </button>
             </div>
             <a
-              href={lineShareUrl(t("มาเล่นด้วยกันที่ {site} กีฬา สล็อต คาสิโน ยิงปลา ครบจบในเว็บเดียว สมัครฟรีผ่านลิงก์นี้ {link}", { site: site?.brand.name ?? SITE.name, link }))}
+              href={telegramShareUrl(link, t("มาเล่นด้วยกันที่ {site} กีฬา สล็อต คาสิโน ยิงปลา ครบจบในเว็บเดียว สมัครฟรีผ่านลิงก์นี้", { site: site?.brand.name ?? SITE.name }))}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn-line mt-3 w-full"
+              className="btn btn-telegram mt-3 w-full"
             >
               <Share2 className="size-5" aria-hidden />
-              {t("แชร์ให้เพื่อนทาง LINE")}
+              {t("แชร์ให้เพื่อนทาง Telegram")}
             </a>
             <InviteCardButton link={link} code={member.refCode} />
             <dl className="mt-4 grid grid-cols-2 border-t border-velvet-700 pt-4 text-center">
@@ -115,7 +115,7 @@ export function ReferralCard() {
               <div className="border-l border-velvet-700">
                 <dt className="text-xs text-dust">{t("ค่าคอมเดือนนี้")}</dt>
                 <dd className="mt-0.5 text-lg font-semibold text-gold-300 tabular-nums">
-                  ฿{formatMoney(member.commissionMonth / 100)}
+                  {t("{amount} เครดิต", { amount: formatMoney(member.commissionMonth / 100) })}
                 </dd>
               </div>
             </dl>

@@ -45,8 +45,9 @@
   --color-coral: oklch(0.74 0.13 32);
   /* the red dot of something waiting to be taken: red whatever the theme's accent */
   --color-alert: oklch(0.63 0.235 27);
-  --color-line-green: oklch(0.72 0.19 148);
-  --color-line-ink: oklch(0.22 0.06 150);
+  /* Telegram's own blue (#229ed9), with white type */
+  --color-telegram: oklch(0.66 0.14 237);
+  --color-telegram-ink: oklch(0.99 0 0);
 
   /* Thai and Latin come from Anuphan (text) and Kanit (titles, numbers, buttons); Lao and Khmer glyphs fall through to their own faces */
   --font-sans: var(--font-anuphan), var(--font-lao), var(--font-khmer), ui-sans-serif, system-ui, sans-serif;
@@ -638,15 +639,15 @@
     background: transparent;
   }
 
-  .btn-line {
-    color: var(--color-line-ink);
-    background: var(--color-line-green);
+  .btn-telegram {
+    color: var(--color-telegram-ink);
+    background: var(--color-telegram);
   }
 
   @media (hover: hover) {
     .btn-ruby:hover:not(:disabled),
     .btn-gold:hover:not(:disabled),
-    .btn-line:hover:not(:disabled) {
+    .btn-telegram:hover:not(:disabled) {
       filter: brightness(1.07);
     }
 

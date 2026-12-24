@@ -73,7 +73,8 @@ export interface ActivityCard {
 }
 
 /** Satang as whole baht: 300000 → "฿3,000" */
-const baht = (satang: number) => `฿${formatMoney(Math.round(satang / 100), 0)}`;
+const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
+  t("{amount} เครดิต", { amount: formatMoney(Math.round(satang / 100), 0) });
 const count = (n: number) => n.toLocaleString("en-US");
 
 /**
@@ -89,6 +90,7 @@ export function useActivityCards(
   const { member } = useAppState();
   const tier = useTier(member);
   const { t } = useI18n();
+  const baht = creditsOf(t);
   const now = useClockSeconds(clock && !!board);
   const cards: ActivityCard[] = [];
   const off = t("ปิดชั่วคราว");

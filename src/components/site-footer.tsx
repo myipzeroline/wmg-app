@@ -9,7 +9,7 @@ import { cx } from "@/lib/format";
 import { useI18n } from "@/i18n/client";
 import { setUserReducedMotion, useUserReducedMotion } from "@/lib/motion";
 import { SITE } from "@/lib/site";
-import { useSiteInfo } from "@/lib/site-info";
+import { telegramHandle, useSiteInfo } from "@/lib/site-info";
 import { useScene } from "@/lib/theme-art-context";
 import { useUI } from "@/lib/ui";
 import { BANKS, BANK_NAMES } from "@/server/rules/banks";
@@ -62,7 +62,7 @@ export function SiteFooter() {
   const safeId = useId();
   const { t, href } = useI18n();
   const site = useSiteInfo();
-  const lineId = site?.lineId || SITE.lineId;
+  const telegram = telegramHandle(site?.telegram ?? "");
   const brandName = site?.brand.name ?? SITE.name;
   const banks = site?.banks ?? BANKS.map((b) => b.code);
   const gateways = site?.gateways ?? [];
@@ -117,7 +117,7 @@ export function SiteFooter() {
           <Assurance Icon={LockKeyhole} title={t("SSL ปลอดภัย")} detail={t("เชื่อมต่อแบบเข้ารหัส HTTPS")} />
           {gateways.length > 0 ? <Assurance Icon={Zap} title={t("ฝาก QR อัตโนมัติ")} detail={t("เครดิตเข้าทันที 24 ชม.")} /> : null}
           <Assurance Icon={Landmark} title={t("ถอนเข้าบัญชีของคุณ")} detail={t("โอนเข้าบัญชีที่ผูกไว้เท่านั้น")} />
-          <Assurance Icon={Headset} title={t("แอดมินดูแล 24 ชม.")} detail={`LINE ${lineId}`} onClick={openContact} />
+          <Assurance Icon={Headset} title={t("แอดมินดูแล 24 ชม.")} detail={telegram ? `Telegram ${telegram}` : "Telegram"} onClick={openContact} />
         </ul>
       </section>
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { centsOfUnits, isWholeCents } from "@/lib/credits";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen, type BirthdayProblem } from "@/lib/promo-rules";
 import { randomInt } from "node:crypto";
 import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, touchMember, tx } from "@/server/db";
@@ -29,6 +30,8 @@ export type Fail = { ok: false; message: string; vars?: Record<string, string | 
 export const fail = (message: string, vars?: Record<string, string | number>): Fail => ({ ok: false, message, vars });
 
 const baht = (satang: number) => (satang / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/** Stored units as the dollars they make: "12.50". */
+const usd = (units: number) => (centsOfUnits(units) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /* ---------- bank account ---------- */
 
@@ -40,7 +43,7 @@ export async function setBankAccount(userId: number, input: { bankCode: string; 
   if (!BANKS.some((b) => b.code === bankCode)) return fail("เลือกธนาคาร");
   // Staff choose which banks members may link (back office: bank list).
   if (!memberBanks((await getSettings()).banks).includes(bankCode)) return fail("ยังไม่รองรับธนาคารนี้ กรุณาเลือกธนาคารอื่น");
-  if (account.length < 10 || account.length > 15) return fail("เลขบัญชีต้องเป็นตัวเลข 10 ถึง 15 หลัก");
+  if (account.length < 8 || account.length > 16) return fail("เลขบัญชีต้องเป็นตัวเลข 8 ถึง 16 หลัก");
   if (name.length < 4 || !name.includes(" ")) return fail("กรอกชื่อและนามสกุลตามบัญชีธนาคาร");
   const me = await q1<{ phone: string | null; bank_account: string | null }>("SELECT phone, bank_account FROM users WHERE id = ?", userId);
   if (!me) return fail("ไม่พบบัญชีนี้");
@@ -115,7 +118,7 @@ export async function promotionProblem(userId: number, promotionId: number, amou
   const p = await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", promotionId);
   if (!p || !p.active) return fail("โปรโมชั่นนี้ปิดแล้ว");
   if (p.bonus_percent <= 0) return fail("โปรโมชั่นนี้ไม่ได้ให้โบนัสเงินฝาก");
-  if (amount < Number(p.min_deposit)) return fail("โปรนี้ต้องฝากขั้นต่ำ {amount} บาท", { amount: baht(Number(p.min_deposit)) });
+  if (amount < Number(p.min_deposit)) return fail("โปรนี้ต้องฝากขั้นต่ำ ${amount}", { amount: usd(Number(p.min_deposit)) });
   if (p.once_per_user && (await q1("SELECT 1 FROM promotion_claims WHERE user_id = ? AND promotion_id = ?", userId, promotionId))) return fail("คุณรับโปรโมชั่นนี้ไปแล้ว");
   const away = Number(p.away_days ?? 0);
   if (away > 0) {
@@ -163,9 +166,9 @@ export async function promotionProblem(userId: number, promotionId: number, amou
  */
 export async function createDeposit(userId: number, baseAmount: number, promotionId: number | null, now = Date.now()): Promise<{ ok: true; id: number } | Fail> {
   const { wallet: w, activities, depositRules } = await getSettings();
-  if (!Number.isInteger(baseAmount) || baseAmount % 100 !== 0) return fail("กรอกจำนวนเงินเป็นบาทเต็ม");
-  if (baseAmount < w.depositMin) return fail("ฝากขั้นต่ำ {amount} บาท", { amount: baht(w.depositMin) });
-  if (baseAmount > w.depositMax) return fail("ฝากได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(w.depositMax) });
+  if (!isWholeCents(baseAmount) || baseAmount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
+  if (baseAmount < w.depositMin) return fail("ฝากขั้นต่ำ ${amount}", { amount: usd(w.depositMin) });
+  if (baseAmount > w.depositMax) return fail("ฝากได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(w.depositMax) });
   // The money may only come from the member's own linked account (the LINE matching and staff check the sender against it).
   const payer = await q1<{ status: string; phone: string | null; name: string | null; bank_code: string | null; bank_account: string | null; bank_name: string | null }>(
     "SELECT status, phone, name, bank_code, bank_account, bank_name FROM users WHERE id = ?",
@@ -283,9 +286,9 @@ export async function cancelDeposit(userId: number, depositId: number): Promise<
 
 export async function requestWithdrawal(userId: number, amount: number, ip: string | null, now = Date.now()): Promise<{ ok: true; id: number } | Fail> {
   const { wallet: w, activities } = await getSettings();
-  if (!Number.isInteger(amount) || amount % 100 !== 0) return fail("กรอกจำนวนเงินเป็นบาทเต็ม");
-  if (amount < w.withdrawMin) return fail("ถอนขั้นต่ำ {amount} บาท", { amount: baht(w.withdrawMin) });
-  if (amount > w.withdrawMax) return fail("ถอนได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(w.withdrawMax) });
+  if (!isWholeCents(amount) || amount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
+  if (amount < w.withdrawMin) return fail("ถอนขั้นต่ำ ${amount}", { amount: usd(w.withdrawMin) });
+  if (amount > w.withdrawMax) return fail("ถอนได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(w.withdrawMax) });
 
   type User = { status: string; balance: number; turnover_required: number; bank_code: string | null; bank_account: string | null; bank_name: string | null; phone: string | null; name: string };
   const read = () =>
@@ -303,13 +306,13 @@ export async function requestWithdrawal(userId: number, amount: number, ip: stri
     await syncMemberDays(userId).catch((error) => console.error("[finance] transfer bets:", error instanceof Error ? error.message : error));
     turnover = Number((await read())?.turnover_required ?? turnover);
   }
-  if (turnover > 0) return fail("ต้องทำยอดเล่นอีก ฿{amount} จากโบนัสโปรโมชั่นก่อนถอน", { amount: baht(turnover) });
+  if (turnover > 0) return fail("ต้องทำยอดเล่นอีก {amount} เครดิต จากโบนัสโปรโมชั่นก่อนถอน", { amount: baht(turnover) });
 
   // The member's VIP level may cap what goes out per day (0 = no cap beyond the wallet settings).
   const level = await levelOf(userId, activities.levels);
   const cap = level && level.tier.withdrawDaily > 0 ? level : null;
   const capFail = (left: number) =>
-    fail("ระดับ {level} ถอนได้วันละไม่เกิน ฿{limit} วันนี้ถอนได้อีก ฿{left}", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(left) });
+    fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(left) });
 
   /** Inside the transaction that takes the money: the checks that a race could change. */
   const record = async (): Promise<number> => {
@@ -368,7 +371,7 @@ export async function claimReward(userId: number, from: "cashback" | "affiliate"
   return tx(async () => {
     const row = await q1<{ v: number }>(`SELECT ${col} AS v FROM users WHERE id = ? FOR UPDATE`, userId);
     const amount = Number(row?.v ?? 0);
-    if (amount < 1_00) return fail("ยอดที่รับได้ต้องมีอย่างน้อย 1 บาท");
+    if (amount < 1_00) return fail("ยอดที่รับได้ต้องมีอย่างน้อย 1 เครดิต");
     await move(userId, from, -amount, type, { note: "โอนเข้ากระเป๋าหลัก", now });
     await move(userId, "balance", amount, type, { note: from === "cashback" ? "รับยอดเงินคืน" : "รับรายได้แนะนำเพื่อน", now });
     return { ok: true as const, amount };

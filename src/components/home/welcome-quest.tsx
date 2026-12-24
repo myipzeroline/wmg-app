@@ -44,7 +44,7 @@ function WelcomeCard({ w }: { w: NonNullable<Member["welcome"]> }) {
   const daysLeft = w.endsAt === null ? null : Math.max(0, Math.ceil((w.endsAt - now) / DAY));
   const label: Record<WelcomeStep, string> = {
     bank: t("ผูกบัญชีธนาคาร"),
-    deposit: t("ฝากเงินอย่างน้อย ฿{amount}", { amount: baht(w.minDeposit) }),
+    deposit: t("ฝากเงินอย่างน้อย {amount} เครดิต", { amount: baht(w.minDeposit) }),
     game: t("เล่นเกมส์ครั้งแรก"),
   };
   const action: Record<WelcomeStep, string> = { bank: t("ผูกบัญชี"), deposit: t("ฝากเงิน"), game: t("เล่นเกมส์") };
@@ -62,7 +62,7 @@ function WelcomeCard({ w }: { w: NonNullable<Member["welcome"]> }) {
       setMember(r.member);
       popup.reward({
         title: t("ภารกิจต้อนรับสำเร็จ"),
-        amount: t("+฿{amount}", { amount: baht(r.data.reward) }),
+        amount: t("+{amount} เครดิต", { amount: baht(r.data.reward) }),
         message: w.turnoverX > 0 ? t("เครดิตเข้ากระเป๋าแล้ว ทำยอดเล่น {x} เท่าก่อนถอน", { x: w.turnoverX }) : t("เครดิตเข้ากระเป๋าแล้ว"),
       });
     } catch {
@@ -81,7 +81,7 @@ function WelcomeCard({ w }: { w: NonNullable<Member["welcome"]> }) {
             <h2 id={titleId} className="font-display text-[1.1875rem] leading-tight text-cream">
               {t("ภารกิจต้อนรับสมาชิกใหม่")}
             </h2>
-            <p className="gold-type mt-0.5 font-display text-[1.0625rem] leading-snug font-bold">{t("ทำครบ 3 อย่าง รับเครดิตฟรี ฿{amount}", { amount: baht(w.reward) })}</p>
+            <p className="gold-type mt-0.5 font-display text-[1.0625rem] leading-snug font-bold">{t("ทำครบ 3 อย่าง รับเครดิตฟรี {amount} เครดิต", { amount: baht(w.reward) })}</p>
           </div>
           {daysLeft !== null ? (
             <span className="shrink-0 rounded-full bg-velvet-950/70 px-2.5 py-1 text-xs text-gold-200 tabular-nums shadow-[inset_0_0_0_1px_var(--color-gold-700)]">
@@ -129,10 +129,10 @@ function WelcomeCard({ w }: { w: NonNullable<Member["welcome"]> }) {
 
         <button type="button" onClick={() => void claim()} disabled={!all || busy} className="btn btn-lg btn-gold mt-4 w-full">
           {busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : null}
-          {all ? t("รับเครดิต ฿{amount}", { amount: baht(w.reward) }) : t("ทำให้ครบ {n} อย่างเพื่อรับรางวัล", { n: WELCOME_STEPS.length })}
+          {all ? t("รับเครดิต {amount} เครดิต", { amount: baht(w.reward) }) : t("ทำให้ครบ {n} อย่างเพื่อรับรางวัล", { n: WELCOME_STEPS.length })}
         </button>
         {w.turnoverX > 0 ? (
-          <p className="mt-2 text-center text-xs text-dust">{t("เครดิตรางวัลต้องทำยอดเล่น {x} เท่า (฿{amount}) ก่อนถอน", { x: w.turnoverX, amount: baht(w.reward * w.turnoverX) })}</p>
+          <p className="mt-2 text-center text-xs text-dust">{t("เครดิตรางวัลต้องทำยอดเล่น {x} เท่า ({amount} เครดิต) ก่อนถอน", { x: w.turnoverX, amount: baht(w.reward * w.turnoverX) })}</p>
         ) : null}
       </div>
     </section>

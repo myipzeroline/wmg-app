@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, CircleCheck, CircleHelp, Lightbulb, MessageCircle, Search, UserRound } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, CircleHelp, Lightbulb, Search, Send, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Emoji } from "@/components/emoji";
@@ -9,8 +9,7 @@ import { Mascot } from "@/components/mascot";
 import { SectionHeading } from "@/components/section-heading";
 import { useI18n } from "@/i18n/client";
 import { cx, formatMoney } from "@/lib/format";
-import { lineChatUrl, useSiteInfo } from "@/lib/site-info";
-import { SITE } from "@/lib/site";
+import { telegramChatUrl, telegramHandle, useSiteInfo } from "@/lib/site-info";
 import { useAppState } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { HELP_CATEGORIES, useHelpItems, type HelpAction, type HelpBlock, type HelpCategory, type HelpItem } from "./faq";
@@ -19,7 +18,7 @@ import { HOT_QUESTIONS } from "./hot";
 /**
  * The help center (/help): a host at the door with a search box, the three steps from sign-up to the first
  * game as a level map that ticks itself off, the questions by topic under a sticky topic bar, and the admin
- * on LINE for whatever is left. A link to /help#turnover opens that answer.
+ * on Telegram for whatever is left. A link to /help#turnover opens that answer.
  */
 export function HelpCenter() {
   const { t } = useI18n();
@@ -182,7 +181,7 @@ function Quest() {
     {
       icon: "money-bag",
       title: t("ผูกบัญชีแล้วฝากเงิน"),
-      body: minDeposit > 0 ? t("ผูกบัญชีธนาคารของคุณ แล้วฝากขั้นต่ำ ฿{amount} ผ่าน QR หรือโอน", { amount: formatMoney(minDeposit / 100, 0) }) : t("ผูกบัญชีธนาคารของคุณ แล้วฝากผ่าน QR หรือโอน"),
+      body: minDeposit > 0 ? t("ผูกบัญชีธนาคารของคุณ แล้วฝากขั้นต่ำ {amount} เครดิต ผ่าน QR หรือโอน", { amount: formatMoney(minDeposit / 100, 0) }) : t("ผูกบัญชีธนาคารของคุณ แล้วฝากผ่าน QR หรือโอน"),
       action: member ? (
         <Link href={href("/wallet#deposit")} className="btn btn-gold mt-3 w-full">
           {member.bank ? t("ไปฝากเงิน") : t("ผูกบัญชีธนาคาร")}
@@ -405,7 +404,7 @@ function Block({ block: b }: { block: HelpBlock }) {
 }
 
 function ActionButton({ action: a }: { action: HelpAction }) {
-  const cls = cx("btn text-[0.9375rem]", a.tone === "line" ? "btn-line" : "btn-outline");
+  const cls = cx("btn text-[0.9375rem]", a.tone === "telegram" ? "btn-telegram" : "btn-outline");
   const body = (
     <>
       <a.Icon className="size-4" aria-hidden />
@@ -446,7 +445,9 @@ function NothingFound() {
 
 function StillStuck() {
   const { t } = useI18n();
-  const lineId = useSiteInfo()?.lineId || SITE.lineId;
+  const contact = useSiteInfo()?.telegram ?? "";
+  const chat = telegramChatUrl(contact);
+  const handle = telegramHandle(contact);
   return (
     <section
       aria-labelledby="help-stuck-title"
@@ -460,12 +461,14 @@ function StillStuck() {
       <h2 id="help-stuck-title" className="gold-type mt-2 font-display text-[1.375rem] font-bold">
         {t("ยังไม่ได้คำตอบ?")}
       </h2>
-      <p className="mx-auto mt-1 max-w-[34ch] text-sm text-mist">{t("แอดมินตอบทาง LINE ตลอด 24 ชั่วโมง แจ้งเบอร์ที่สมัคร และแนบสลิปถ้าเป็นเรื่องฝาก-ถอน")}</p>
-      <a href={lineChatUrl(lineId)} target="_blank" rel="noopener noreferrer" className="btn btn-lg btn-line mt-5 w-full">
-        <MessageCircle className="size-5" aria-hidden />
-        {t("แชทกับแอดมินทาง LINE")}
-      </a>
-      <p className="mt-2 text-xs text-dust tabular-nums">LINE {lineId}</p>
+      <p className="mx-auto mt-1 max-w-[34ch] text-sm text-mist">{t("แอดมินตอบทาง Telegram ตลอด 24 ชั่วโมง แจ้งเบอร์ที่สมัคร และแนบสลิปถ้าเป็นเรื่องฝาก-ถอน")}</p>
+      {chat ? (
+        <a href={chat} target="_blank" rel="noopener noreferrer" className="btn btn-lg btn-telegram mt-5 w-full">
+          <Send className="size-5" aria-hidden />
+          {t("แชทกับแอดมินทาง Telegram")}
+        </a>
+      ) : null}
+      {handle ? <p className="mt-2 text-xs text-dust tabular-nums">Telegram {handle}</p> : null}
     </section>
   );
 }

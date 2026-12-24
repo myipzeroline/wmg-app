@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react";
+import { CREDITS_PER_DOLLAR } from "@/lib/credits";
 import { getI18n } from "@/i18n/server";
 import { aboutBlocks, foldAt, type AboutBlock } from "@/lib/about-text";
 import type { HomeAbout } from "@/server/public";
@@ -35,7 +36,8 @@ export async function SiteAbout({
           kind: "paragraph",
           lines: [
             t(
-              "ฝากครั้งเดียว เครดิตเข้าอัตโนมัติ 1 บาท = 1 เครดิต สลับจากกีฬาไปสล็อตหรือคาสิโนได้ทันทีโดยไม่ต้องโยกเงิน ถอนเข้าบัญชีที่ผูกไว้ และดูสถานะทุกรายการได้จากหน้ากระเป๋าเงิน",
+              "ฝากครั้งเดียว เครดิตเข้าอัตโนมัติ $1 = {rate} เครดิต สลับจากกีฬาไปสล็อตหรือคาสิโนได้ทันทีโดยไม่ต้องโยกเงิน ถอนเข้าบัญชีที่ผูกไว้ และดูสถานะทุกรายการได้จากหน้ากระเป๋าเงิน",
+              { rate: CREDITS_PER_DOLLAR },
             ),
           ],
         },

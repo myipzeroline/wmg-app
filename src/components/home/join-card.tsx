@@ -67,8 +67,8 @@ function Welcome({ offer, providers }: { offer: FirstDepositOffer | null; provid
 
   const conditions = offer
     ? [
-        offer.maxBonus > 0 ? t("สูงสุด ฿{amount}", { amount: baht(offer.maxBonus) }) : null,
-        offer.minDeposit > 0 ? t("ฝากขั้นต่ำ ฿{amount}", { amount: baht(offer.minDeposit) }) : null,
+        offer.maxBonus > 0 ? t("สูงสุด {amount} เครดิต", { amount: baht(offer.maxBonus) }) : null,
+        offer.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(offer.minDeposit) }) : null,
         offer.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: offer.turnoverX }) : null,
       ].filter((line): line is string => line !== null)
     : [];
@@ -117,10 +117,10 @@ function Welcome({ offer, providers }: { offer: FirstDepositOffer | null; provid
             inputMode="numeric"
             autoComplete="tel-national"
             enterKeyHint="go"
-            maxLength={10}
-            placeholder="0812345678"
+            maxLength={16}
+            placeholder="012345678"
             value={phone}
-            onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 12))}
             className="field-light mt-2 tabular-nums"
           />
           <button type="submit" className="btn btn-lg btn-ruby gloss mt-3 w-full font-display text-[1.1875rem] font-bold">
@@ -168,7 +168,7 @@ function Wallet({ member }: { member: Member }) {
           <div className="min-w-0">
             <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
             <p className="mt-1.5 text-[2rem] leading-none font-semibold text-cream tabular-nums">
-              <RollingNumber value={totalBalance(member) / 100} prefix="฿" />
+              <RollingNumber value={totalBalance(member) / 100} suffix={t("{amount} เครดิต", { amount: "" }).trim()} />
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">

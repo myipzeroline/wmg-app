@@ -1,16 +1,13 @@
 import "server-only";
+import { centsOfUnits, isWholeCents } from "@/lib/credits";
 import { uuidv7 } from "@/lib/uuid";
 import { q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
-import { shortLived } from "@/server/memo";
 import { numberRequest } from "@/server/request-refs";
 import { fail, promotionProblem, type Fail } from "@/server/finance";
 import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { gatewayById, gatewaysForMember, type Gateway } from "@/server/payments/gateways";
 import { providerOf, type CreateOutcome, type Payin, type Provider } from "@/server/payments/providers";
 import { imageSrc } from "@/lib/media-ref";
-import { getSettings } from "@/server/settings";
-import { memberGroupOf, receivingAccounts, takenToday } from "@/server/deposit-accounts";
-import { groupsMatter, pickAccount, readDepositRules } from "@/server/rules/deposit-accounts";
 
 /**
  * Deposits through a payment gateway (QR). The member pays on the gateway's own page from their own
@@ -21,7 +18,8 @@ import { groupsMatter, pickAccount, readDepositRules } from "@/server/rules/depo
 /** expiry until the gateway gives its own (about 10 minutes after the payin opens) */
 const OPEN_FOR = 15 * 60_000;
 
-const baht = (satang: number) => (satang / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/** Stored units as the dollars they make: "12.50". */
+const usd = (units: number) => (centsOfUnits(units) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 type Ok = { ok: true; id: number; payUrl: string };
 
@@ -74,25 +72,10 @@ export type DepositOptions = {
   bank: { code: string } | null;
 };
 
-/** The deposit accounts in use and what the capped ones took today: the same for every member, so read once per 10 seconds per process. */
-const accountsNow = shortLived(10_000, async () => {
-  const list = await receivingAccounts();
-  return { list, taken: await takenToday(list.filter((a) => a.rules.dailyCap !== null).map((a) => a.id), Date.now()) };
-});
-
-/** The bank of the account this member would be given now (server/rules/deposit-accounts.ts); null: none. */
-async function depositBankFor(userId: number): Promise<{ code: string } | null> {
-  const [{ list, taken }, { depositRules, activities }] = await Promise.all([accountsNow(), getSettings()]);
-  const rules = readDepositRules(depositRules);
-  const now = Date.now();
-  const group = groupsMatter(list) ? await memberGroupOf(userId, rules, activities.levels, now) : null;
-  const account = pickAccount(list, group, now, rules, (id) => taken.get(id) ?? 0);
-  return account ? { code: account.bankCode } : null;
-}
-
-/** How this member can deposit: through a gateway and/or by bank transfer. */
-export async function depositOptions(userId: number, phone: string | null): Promise<DepositOptions> {
-  const [found, bank] = await Promise.all([gatewayFor(phone), depositBankFor(userId)]);
+/** How this member can deposit: through the gateway (KHQR, abateleg) only; no bank transfer with a slip. */
+export async function depositOptions(_userId: number, phone: string | null): Promise<DepositOptions> {
+  const found = await gatewayFor(phone);
+  const bank = null;
   return {
     gateway: found ? { ...limitsOf(found.gw, found.provider), logo: gatewayLogoSrc(found.provider, found.gw.logo) } : null,
     bank,
@@ -110,21 +93,14 @@ const openDeposit = (userId: number) =>
 
 /** What the member reads when the gateway refuses outright (its code decides). */
 function refusal(code: string): Fail {
-  if (code === "AMOUNT_NOT_DIVISIBLE") return fail(AMOUNT_RULE);
-  if (["MERCHANT_AMOUNT_OUT_OF_RANGE", "AMOUNT_RANGE_MAINTENANCE", "PAYMENT_SETTING_INVALID_AMOUNT_RANGE", "VALIDATION_ERROR"].includes(code)) {
-    return fail("ยอดนี้ฝากผ่าน QR ไม่ได้ในตอนนี้ ลองยอดอื่น หรือโอนผ่านบัญชีธนาคาร");
-  }
-  if (code === "ACCOUNT_RATE_LIMIT_EXCEEDED") return fail("ทำรายการถี่เกินไป รอ 10 วินาทีแล้วลองใหม่");
-  if (code === "ACCOUNT_PENDING_PAYIN_EXISTS") return fail("มีรายการชำระเงินค้างอยู่ ชำระให้เสร็จหรือรอ 10 นาทีแล้วลองใหม่");
-  if (code.startsWith("CUSTOMER") || code === "INVALID_ACCOUNT_IDENTIFIER" || code === "BANK_NOT_SUPPORTED") {
-    return fail("บัญชีธนาคารของคุณใช้ฝากผ่าน QR ไม่ได้ กรุณาโอนผ่านบัญชีธนาคาร หรือติดต่อแอดมิน");
-  }
-  return fail("ฝากผ่าน QR ไม่ได้ชั่วคราว ลองใหม่อีกครั้ง หรือโอนผ่านบัญชีธนาคารแทน");
+  // abateleg's codes (payments/abateleg.ts)
+  if (code === "no_free_amount" || code === "invalid_request") return fail("ยอดนี้ฝากไม่ได้ในตอนนี้ ลองยอดอื่น");
+  if (code === "rate_limited") return fail("ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่");
+  if (code === "too_many_pending") return fail("มีรายการชำระเงินค้างอยู่ ชำระให้เสร็จหรือรอ 10 นาทีแล้วลองใหม่");
+  return fail("ฝากเงินไม่ได้ชั่วคราว ลองใหม่อีกครั้ง หรือติดต่อแอดมิน");
 }
 
 const SLOW = "หน้าชำระเงินตอบช้า กดชำระเงินอีกครั้ง";
-/** ZeroGatePay's amount rule, as its service notice puts it */
-const AMOUNT_RULE = "ยอดฝากผ่าน QR ต้องเป็น 50 บาท หรือหาร 100 ลงตัว เช่น 100, 500, 1,000";
 
 /** Point the deposit at an open payin (pay page and the gateway's expiry). */
 async function attach(depositId: number, payin: Payin, now: number): Promise<Ok | Fail> {
@@ -229,14 +205,14 @@ export async function createGatewayDeposit(
     if (open) return resume(userId, open, payer, returnUrl, now);
 
     const found = await gatewayFor(phone);
-    if (!found) return fail("ตอนนี้ฝากผ่าน QR ไม่ได้ ใช้การโอนผ่านบัญชีธนาคารแทน");
+    if (!found) return fail("ตอนนี้ยังฝากเงินไม่ได้ กรุณาติดต่อแอดมิน");
     const { gw, provider } = found;
     if (!provider.platformOf(bank_code)) return fail("ธนาคารของคุณยังฝากผ่าน QR ไม่ได้ ใช้การโอนผ่านบัญชีธนาคารแทน");
     const limits = limitsOf(gw, provider);
-    if (!Number.isInteger(amount) || amount <= 0 || amount % 100 !== 0) return fail("กรอกจำนวนเงินเป็นบาทเต็ม");
-    if (!provider.amountOk(amount)) return fail(AMOUNT_RULE);
-    if (amount < limits.min) return fail("ฝากขั้นต่ำ {amount} บาท", { amount: baht(limits.min) });
-    if (amount > limits.max) return fail("ฝากได้สูงสุด {amount} บาทต่อครั้ง", { amount: baht(limits.max) });
+    if (!isWholeCents(amount) || amount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
+    if (!provider.amountOk(amount)) return fail("ยอดนี้ฝากไม่ได้ในตอนนี้ ลองยอดอื่น");
+    if (amount < limits.min) return fail("ฝากขั้นต่ำ ${amount}", { amount: usd(limits.min) });
+    if (amount > limits.max) return fail("ฝากได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(limits.max) });
     if (promotionId !== null) {
       const problem = await promotionProblem(userId, promotionId, amount);
       if (problem) return problem;

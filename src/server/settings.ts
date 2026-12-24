@@ -37,7 +37,8 @@ export interface SiteSettings {
   demoMode: boolean;
   otpRequired: boolean;
   registrationOpen: boolean;
-  lineId: string;
+  /** the admin's Telegram: "@name" or a t.me link, empty until staff set it */
+  telegram: string;
   phone: string;
   announcement: string;
   announcementI18n: Partial<Record<string, string>>;
@@ -61,7 +62,7 @@ const DEFAULTS = {
     demoMode: false,
     otpRequired: false,
     registrationOpen: true,
-    lineId: "@pussykh",
+    telegram: "",
     phone: "02-000-0000",
     announcement: "",
     announcementI18n: {},

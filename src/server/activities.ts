@@ -82,7 +82,7 @@ export async function checkIn(userId: number, now = Date.now()): Promise<Checkin
   const { checkin } = (await getSettings()).activities;
   if (!checkin.enabled) return fail("เช็คอินปิดอยู่ชั่วคราว");
   const missing = checkinMissing(checkin, await depositedSince(userId, checkinSince(now, checkin.withinDays || 1)));
-  if (missing > 0) return fail("ฝากเงินอีก ฿{amount} ภายใน {days} วัน เพื่อเช็คอินวันนี้", { amount: baht(missing), days: checkin.withinDays });
+  if (missing > 0) return fail("ฝากเงินอีก {amount} เครดิต ภายใน {days} วัน เพื่อเช็คอินวันนี้", { amount: baht(missing), days: checkin.withinDays });
   const today = dayKey(now);
   try {
     return await tx(async () => {
@@ -132,7 +132,7 @@ export async function redeemItem(userId: number, itemId: string, now = Date.now(
       });
       if (block) {
         const messages: Record<typeof block.code, Fail> = {
-          deposit: fail("ฝากเงินอีก ฿{amount} ภายใน {days} วัน เพื่อแลกแต้ม", { amount: "short" in block ? baht(block.short) : "0", days: shop.withinDays }),
+          deposit: fail("ฝากเงินอีก {amount} เครดิต ภายใน {days} วัน เพื่อแลกแต้ม", { amount: "short" in block ? baht(block.short) : "0", days: shop.withinDays }),
           points: fail("แต้มไม่พอ ขาดอีก {n} แต้ม", { n: "short" in block ? block.short : 0 }),
           limit: fail("วันนี้แลกครบ {n} ครั้งแล้ว", { n: shop.perMemberDaily }),
           stock: fail("แพ็กเกจนี้วันนี้หมดแล้ว"),
@@ -167,9 +167,9 @@ async function missionFacts(userId: number, kind: Mission["kind"], today: string
   return facts;
 }
 
-/** How a mission reads in the points ledger: "ภารกิจรายวัน: ฝากเงินครบ ฿300". */
+/** How a mission reads in the points ledger: "ภารกิจรายวัน: ฝากเงินครบ 300 เครดิต". */
 function missionNote(m: Mission): string {
-  const goal = m.kind === "deposit" ? `ฝากเงินครบ ฿${baht(m.target)}` : m.kind === "play" ? `เล่นครบ ฿${baht(m.target)}` : m.kind === "checkin" ? "เช็คอินวันนี้" : `หมุนกงล้อครบ ${m.target} ครั้ง`;
+  const goal = m.kind === "deposit" ? `ฝากเงินครบ ${baht(m.target)} เครดิต` : m.kind === "play" ? `เล่นครบ ${baht(m.target)} เครดิต` : m.kind === "checkin" ? "เช็คอินวันนี้" : `หมุนกงล้อครบ ${m.target} ครั้ง`;
   return `ภารกิจรายวัน: ${goal}`;
 }
 

@@ -13,7 +13,7 @@ import {
   LockKeyhole,
   LogIn,
   LogOut,
-  MessageCircle,
+  Send,
   Smartphone,
   Ticket,
   UserPlus,
@@ -25,8 +25,9 @@ import { toast } from "sonner";
 import { popup } from "@/lib/popup";
 import { useI18n } from "@/i18n/client";
 import { cx, formatMoney, maskPhone } from "@/lib/format";
+import { cambodianMobile } from "@/lib/phone";
 import { SITE } from "@/lib/site";
-import { lineChatUrl, useSiteInfo } from "@/lib/site-info";
+import { telegramChatUrl, telegramHandle, useSiteInfo } from "@/lib/site-info";
 import { sessionEndTold, setMember, totalBalance, useAppState, type SessionEnd } from "@/lib/store";
 import { useUI, type AuthMode } from "@/lib/ui";
 import { HISTORY_TAB_INFO, HISTORY_TABS } from "@/lib/history";
@@ -186,8 +187,6 @@ function AuthSheet() {
 type Values = { phone: string; password: string; referral: string };
 type FieldName = "phone" | "password" | "referral";
 
-const PHONE_PATTERN = /^0[689]\d{8}$/;
-
 /** Server refusals that come with a way forward in their popup. */
 const PHONE_TAKEN = "เบอร์นี้สมัครแล้ว กรุณาเข้าสู่ระบบ";
 const NEEDS_ADMIN = new Set(["ใส่รหัสผิดหลายครั้ง ลองใหม่ในอีก {n} นาที", "บัญชีนี้ถูกระงับ กรุณาติดต่อแอดมิน", "ปิดรับสมัครสมาชิกชั่วคราว กรุณาติดต่อแอดมิน", "ไม่สามารถสมัครด้วยเบอร์นี้ได้ กรุณาติดต่อแอดมิน"]);
@@ -196,7 +195,7 @@ const NEEDS_ADMIN = new Set(["ใส่รหัสผิดหลายคร�
 function validate(mode: AuthMode, values: Values) {
   const errors: Partial<Record<FieldName, string>> = {};
   if (!values.phone) errors.phone = "กรอกเบอร์มือถือ";
-  else if (!PHONE_PATTERN.test(values.phone)) errors.phone = "เบอร์มือถือต้องมี 10 หลัก ขึ้นต้นด้วย 06, 08 หรือ 09";
+  else if (!cambodianMobile(values.phone)) errors.phone = "กรอกเบอร์มือถือกัมพูชา 9–10 หลัก ขึ้นต้นด้วย 0 เช่น 012345678";
   if (!values.password) errors.password = "กรอกรหัสผ่าน";
   else if (mode === "register" && values.password.length < 4) errors.password = "รหัสผ่านต้องมีอย่างน้อย 4 ตัวอักษร";
   return errors;
@@ -322,10 +321,10 @@ function AuthForm({
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              maxLength={10}
-              placeholder="0812345678"
+              maxLength={16}
+              placeholder="012345678"
               value={values.phone}
-              onChange={(e) => edit("phone", { phone: e.target.value.replace(/\D/g, "").slice(0, 10) })}
+              onChange={(e) => edit("phone", { phone: e.target.value.replace(/\D/g, "").slice(0, 12) })}
               onBlur={() => setTouched((touchedNow) => ({ ...touchedNow, phone: true }))}
               aria-invalid={errorFor("phone") ? true : undefined}
               aria-describedby={errorFor("phone") ? `${ids.phone}-error` : undefined}
@@ -482,14 +481,16 @@ function ContactSheet() {
   const { t, href } = useI18n();
   const titleId = useId();
   const hotId = useId();
-  const lineId = useSiteInfo()?.lineId || SITE.lineId;
+  const contact = useSiteInfo()?.telegram ?? "";
+  const chat = telegramChatUrl(contact);
+  const handle = telegramHandle(contact);
 
-  async function copyLineId() {
+  async function copyHandle() {
     try {
-      await navigator.clipboard.writeText(lineId);
-      toast.success(t("คัดลอกไอดี LINE แล้ว"));
+      await navigator.clipboard.writeText(handle);
+      toast.success(t("คัดลอกชื่อผู้ใช้ Telegram แล้ว"));
     } catch {
-      toast.error(t("คัดลอกไม่สำเร็จ"), { description: t("พิมพ์ค้นหาไอดี {id} ในแอป LINE ได้เลย", { id: lineId }) });
+      toast.error(t("คัดลอกไม่สำเร็จ"), { description: t("พิมพ์ค้นหา {id} ในแอป Telegram ได้เลย", { id: handle }) });
     }
   }
 
@@ -524,14 +525,18 @@ function ContactSheet() {
           <ChevronRight className="size-4" aria-hidden />
         </Link>
       </nav>
-      <a href={lineChatUrl(lineId)} target="_blank" rel="noopener noreferrer" className="btn btn-lg btn-line mt-4 w-full">
-        <MessageCircle className="size-5" aria-hidden />
-        {t("แชทกับแอดมินทาง LINE")}
-      </a>
-      <button type="button" onClick={copyLineId} className="btn btn-ghost mt-2 w-full text-[0.9375rem]">
-        <Copy className="size-4" aria-hidden />
-        {t("คัดลอกไอดี {id}", { id: lineId })}
-      </button>
+      {chat ? (
+        <a href={chat} target="_blank" rel="noopener noreferrer" className="btn btn-lg btn-telegram mt-4 w-full">
+          <Send className="size-5" aria-hidden />
+          {t("แชทกับแอดมินทาง Telegram")}
+        </a>
+      ) : null}
+      {handle ? (
+        <button type="button" onClick={copyHandle} className="btn btn-ghost mt-2 w-full text-[0.9375rem]">
+          <Copy className="size-4" aria-hidden />
+          {t("คัดลอกไอดี {id}", { id: handle })}
+        </button>
+      ) : null}
     </Sheet>
   );
 }
@@ -584,7 +589,7 @@ function AccountSheet() {
           <div className="mt-5 border-t border-velvet-700 pt-4">
             <p className="text-sm text-mist">{t("ยอดเงินคงเหลือ")}</p>
             <p className="mt-1 text-[1.75rem] leading-none font-semibold tabular-nums text-cream">
-              {`฿${formatMoney(totalBalance(member) / 100)}`}
+              {t("{amount} เครดิต", { amount: formatMoney(totalBalance(member) / 100) })}
             </p>
           </div>
 

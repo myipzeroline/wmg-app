@@ -18,5 +18,19 @@ export function useSiteInfo() {
 /** Satang as the screens show baht: 12345 → 123.45 */
 export const toBaht = (satang: number) => satang / 100;
 
-/** LINE chat link for an id like "@pussykh". */
-export const lineChatUrl = (lineId: string) => `https://line.me/R/ti/p/${encodeURIComponent(lineId)}`;
+/** Telegram usernames: a letter, then letters, digits or underscores, 5 to 32 in all. */
+const TELEGRAM_NAME = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+
+/** The chat link for the admin's Telegram as staff set it ("@name", or a t.me link); null while none is set. */
+export function telegramChatUrl(contact: string): string | null {
+  const c = contact.trim();
+  if (/^https:\/\/t\.me\/\S+$/i.test(c)) return c;
+  const name = c.replace(/^@/, "");
+  return TELEGRAM_NAME.test(name) ? `https://t.me/${name}` : null;
+}
+
+/** How the admin's Telegram reads on screen: "@name"; empty for an invite link or while none is set. */
+export function telegramHandle(contact: string): string {
+  const name = contact.trim().replace(/^@/, "");
+  return TELEGRAM_NAME.test(name) ? `@${name}` : "";
+}

@@ -20,7 +20,7 @@ function TickerEntry({ item }: { item: TickerItem }) {
       </li>
     );
   }
-  const amount = <strong className="font-semibold text-gold-400 tabular-nums">฿{formatMoney(item.amount / 100, 0)}</strong>;
+  const amount = <strong className="font-semibold text-gold-400 tabular-nums">{t("{amount} เครดิต", { amount: formatMoney(item.amount / 100, 0) })}</strong>;
   const time = item.quick ? (item.quick.unit === "s" ? t("{n} วินาที", { n: item.quick.n }) : t("{n} นาที", { n: item.quick.n })) : null;
   const text =
     item.kind === "withdraw"

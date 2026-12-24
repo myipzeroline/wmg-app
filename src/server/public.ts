@@ -15,6 +15,7 @@ import { gatewayLogoSrc } from "@/server/gateway-deposits";
 import { parseTesters } from "@/server/payments/rules";
 import { interleave, liveNotes, mixNotes, noteText, quickness, tickerNotes } from "@/server/rules/ticker";
 import { hasContent, liveSlides, popupStamp, readLoginPopup, slideWords } from "@/server/rules/login-popup";
+import { maskMobile } from "@/lib/phone";
 
 /**
  * What every visitor sees, cached for a minute: banners, promotions, the site's contact details and
@@ -209,7 +210,7 @@ export async function getSiteInfo(locale: Locale) {
     const a = s.activities;
     return {
       brand,
-      lineId: s.site.lineId,
+      telegram: s.site.telegram ?? "",
       phone: s.site.phone,
       announcement: (locale !== "th" && s.site.announcementI18n?.[locale]?.trim()) || s.site.announcement,
       registrationOpen: s.site.registrationOpen,
@@ -258,7 +259,7 @@ export async function getSiteInfo(locale: Locale) {
 
 export type SiteInfo = NonNullable<Awaited<ReturnType<typeof getSiteInfo>>>;
 
-const mask = (phone: string | null) => (phone && phone.length >= 10 ? `${phone.slice(0, 2)}x-xxx-${phone.slice(-4)}` : "xxx-xxx-xxxx");
+const mask = (phone: string | null) => maskMobile(phone);
 
 export interface Win {
   id: string;

@@ -6,6 +6,8 @@
  * A copy of the back office's src/domain/transfer-games.ts (../genz-console). Change both together.
  */
 
+import { unitsOfDollars } from "@/lib/credits";
+
 /** The same products, in the same order, as server/transfer-api.ts. */
 export const TRANSFER_GAME_IDS = ["pussy888", "kiss918"] as const;
 export type TransferGameId = (typeof TRANSFER_GAME_IDS)[number];
@@ -33,7 +35,7 @@ export interface TransferGameSetting extends TransferLinks {
 }
 
 /** The highest low-credit line staff may set: ฿10,000,000. */
-export const LOW_CREDIT_MAX = 10_000_000_00;
+export const LOW_CREDIT_MAX = unitsOfDollars(1_000_000);
 export type TransferGamesSetting = Record<TransferGameId, TransferGameSetting>;
 
 export const DEFAULT_TRANSFER_GAMES: TransferGamesSetting = {

@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** The help center: answers to what members ask most, written from the site's own settings, and the admin on LINE. */
+/** The help center: answers to what members ask most, written from the site's own settings, and the admin on Telegram. */
 export default function HelpPage() {
   return <HelpCenter />;
 }
