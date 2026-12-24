@@ -30,7 +30,6 @@ import { isTransferGameId, MIN_MOVE_BAHT, parseMoveBaht, readTransferGames } fro
 import { PRODUCT_NAME, type TransferProduct } from "@/server/transfer-api";
 import { balancesOf, ensureAccount, moveIn, moveOut, passwordOf, setPassword, type MoveError } from "@/server/transfer-games";
 import { cambodianMobile } from "@/lib/phone";
-import { getLocale } from "@/i18n/server";
 import { getSiteInfo } from "@/server/public";
 
 /**
@@ -89,7 +88,9 @@ export async function registerAction(input: { phone: string; password: string; r
   const referral = typed || (await cookies()).get(REF_COOKIE)?.value || null;
   // Where they heard of the site: one of the sources staff keep, required while staff ask for one and there are any.
   const sourceId = Number.isInteger(input?.source) && Number(input?.source) > 0 ? Number(input?.source) : null;
-  const sources = (await getSiteInfo(await getLocale()))?.sources ?? [];
+  // Only the ids matter here, so any language's list will do: the page's language (next/root-params) can't be read
+  // in a server action at all.
+  const sources = (await getSiteInfo(DEFAULT_LOCALE))?.sources ?? [];
   if (sourceId !== null && !sources.some((x) => x.id === sourceId)) return no("ตัวเลือกนี้ใช้ไม่ได้แล้ว เลือกอีกครั้ง", undefined, "source");
   if (sourceId === null && site.sourceRequired !== false && sources.length > 0) return no("เลือกว่ารู้จักเราจากที่ไหน", undefined, "source");
   const r = await registerMember({ phone, password, refCode: referral, sourceId });
