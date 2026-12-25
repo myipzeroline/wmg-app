@@ -127,9 +127,10 @@ export function PromoCarousel({ banners }: { banners: Banner[] }) {
       }}
     >
       <div className="relative">
+        {/* The container the slides measure: their 2:1 and their title's size come from its width */}
         <div
           ref={viewportRef}
-          className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-2xl shadow-[0_1rem_2rem_oklch(0.05_0.03_var(--velvet-h)/0.5)]"
+          className="no-scrollbar @container flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-2xl shadow-[0_1rem_2rem_oklch(0.05_0.03_var(--velvet-h)/0.5)]"
         >
           {slides.map((slide, i) => (
             <Slide key={slide.id} slide={slide} position={i} total={slides.length} animate={i === index && !userPaused}>
@@ -233,10 +234,11 @@ function Slide({
       aria-roledescription={t("สไลด์")}
       aria-label={t("{n} จาก {total}", { n: position + 1, total })}
       data-tone={slide.tone}
-      // 2:1, or taller when the words need it: clip rather than hidden, so the box can grow to its content,
-      // and the rest of the row stretches to match. (A min-height here would stop that growth, so PussyMobi's
-      // 12rem floor sits on the words' column below.)
-      className="promo relative aspect-[2/1] w-full shrink-0 snap-center snap-always overflow-clip"
+      // 2:1 (half the carousel's width), or taller when the words need it, and the rest of the row stretches to
+      // match. A min-height grows with its content in every browser; an aspect-ratio box does only in some (Safari
+      // holds it at 2:1 and cuts the words off). PussyMobi's 12rem floor sits on the words' column below, so a
+      // picture alone keeps its 2:1.
+      className="promo relative flex min-h-[50cqi] w-full shrink-0 snap-center snap-always flex-col justify-center overflow-clip"
     >
       {slide.image ? (
         // Uploaded in the back office; served by /media from the shared database.
@@ -260,9 +262,13 @@ function Slide({
         />
       </div>
 
-      <div className="relative flex min-h-[max(100%,12rem)] max-w-[60%] flex-col justify-center gap-1.5 py-4 pr-2 pl-5" aria-hidden>
+      {/* Two lines of title and two of body, so every slide keeps the same shape on any phone: staff's longer words
+          end in an ellipsis here and are read in full by screen readers (the slide's link) and on the offer's page.
+          The title keeps the share of the slide it has on the widest one (22px of 448px), so a [bracketed] phrase
+          that fits a line there fits it on a phone too, instead of breaking inside its box into a third line. */}
+      <div className="relative flex min-h-48 max-w-[60%] flex-col justify-center gap-1.5 py-4 pr-2 pl-5" aria-hidden>
         {slide.tag ? <span className="w-fit rounded-full bg-gold-400 px-2.5 py-0.5 text-xs font-semibold text-gold-ink">{t(slide.tag)}</span> : null}
-        <p className="gold-type line-clamp-2 font-display text-[1.375rem] leading-[1.2] font-bold">
+        <p className="gold-type line-clamp-2 font-display text-[length:clamp(1rem,5cqi,1.375rem)] leading-[1.2] font-bold">
           {/* Thai breaks between words, so "ครบทุกสนาม [จบในเว็บเดียว]" could leave "จบใน" behind on the first line */}
           {slide.heading.split(/(\[[^\]]*\])/).map((part, i) =>
             part.startsWith("[") && part.endsWith("]") ? (
@@ -274,7 +280,7 @@ function Slide({
             ),
           )}
         </p>
-        <p className="text-sm leading-snug text-cream">{t(slide.body)}</p>
+        <p className="line-clamp-2 text-sm leading-snug text-cream">{t(slide.body)}</p>
         <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-cream px-3 py-1 text-[0.8125rem] font-semibold text-ruby-800">
           {t(slide.cta)}
           <ChevronRight className="size-3.5" aria-hidden />
