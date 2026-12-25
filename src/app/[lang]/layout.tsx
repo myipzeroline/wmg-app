@@ -7,6 +7,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { GlobalSheets } from "@/components/global-sheets";
 import { InstallBar } from "@/components/install-bar";
 import { LoginPopup } from "@/components/login-popup";
+import { LiveChatScript } from "@/components/live-chat";
 import { ReviewNotices } from "@/components/review-notices";
 import { Providers } from "@/components/providers";
 import { SiteFooter } from "@/components/site-footer";
@@ -136,6 +137,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
           </SiteInfoProvider>
           </InAppGate>
         </I18nProvider>
+        <LiveChatScript chat={siteInfo?.liveChat} />
       </body>
     </html>
   );

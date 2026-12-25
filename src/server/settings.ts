@@ -47,6 +47,8 @@ export interface SiteSettings {
   announcementI18n: Partial<Record<string, string>>;
   gameAndroidUrl: string;
   gameIosUrl: string;
+  /** the chat widget staff set (lib/live-chat.ts reads it); null for none */
+  liveChat: unknown;
 }
 
 const DEFAULTS = {
@@ -73,6 +75,7 @@ const DEFAULTS = {
     // From the pussy888 days (an app to download); AMB's games open on the site, so these are no longer shown.
     gameAndroidUrl: "",
     gameIosUrl: "",
+    liveChat: null,
   } as SiteSettings,
   points: DEFAULT_POINT_RULE as PointRule,
   activities: DEFAULT_ACTIVITIES as ActivitySettings,

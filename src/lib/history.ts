@@ -22,7 +22,8 @@ export const HISTORY_FILTERS = {
   deposit: ["all", "done", "pending", "failed"],
   withdraw: ["all", "done", "pending", "failed"],
   game: ["all", "pussy888", "kiss918"],
-  reward: ["all", "promo", "activity", "cashback"],
+  // staff: credit and points staff added or took from the back office (and the points a credit top-up earned)
+  reward: ["all", "promo", "activity", "cashback", "staff"],
 } as const satisfies Record<HistoryTab, readonly string[]>;
 export type HistoryFilter = (typeof HISTORY_FILTERS)[HistoryTab][number];
 
@@ -39,7 +40,9 @@ export type HistoryStatus = "done" | "pending" | "failed" | "expired" | "returne
 /**
  * One entry of a history. `kind` names what happened: deposit, withdraw, game_in, game_out, or a reward's
  * ledger kind (bonus, voucher, level_bonus, game, adjust, cashback_earn, cashback_claim, aff_earn, aff_transfer,
- * wheel, checkin, mission, redeem, points_deposit, points_topup, points_adjust).
+ * wheel, checkin, mission, redeem, points_deposit, points_topup, points_adjust). `adjust` is credit staff added
+ * (with the points it earned, under one reference) or took; points_topup the points of a credit top-up from before
+ * those shared a reference; points_adjust points staff added or took.
  */
 export type HistoryItem = {
   id: string;
@@ -58,8 +61,10 @@ export type HistoryItem = {
   bonus: number;
   /** withdrawals: the bank code and the account's last digits it was paid to */
   bank: { code: string; last: string } | null;
-  /** game moves staff made for the member */
+  /** game moves staff made for the member; credit and points staff added or took */
   byStaff: boolean;
+  /** credit staff added that went to the credit held while the member is under a condition (เครดิตรอเติม) */
+  held: boolean;
   /** what the member should read with it: the reason a deposit or withdrawal was refused, a reward's note */
   note: string | null;
   /** the note's values when it was written from a pattern (the note is then the message key: "คูปอง {code}") */

@@ -1,4 +1,5 @@
 import "server-only";
+import { liveChatOf } from "@/lib/live-chat";
 import type { Locale } from "@/i18n/config";
 import { isBirthdayScope, timeWindow, type BirthdayScope } from "@/lib/promo-rules";
 import { pushPublicKey } from "./push";
@@ -229,6 +230,8 @@ export async function getSiteInfo(locale: Locale) {
     return {
       brand,
       telegram: s.site.telegram ?? "",
+      /** the chat provider's widget staff set (back office › Site settings), null for none */
+      liveChat: liveChatOf(s.site.liveChat),
       /** where members may say they heard of the site when they sign up, in the visitor's language */
       sources,
       /** picking one is required (while there are any) */

@@ -53,6 +53,7 @@ const empty = (item: Partial<HistoryItem> & Pick<HistoryItem, "id" | "at" | "kin
   bonus: 0,
   bank: null,
   byStaff: false,
+  held: false,
   doneAt: null,
   ...item,
   ...noteOf(item.note),
@@ -188,11 +189,12 @@ async function gameMoves(userId: number, query: HistoryQuery, since: number, off
   );
 }
 
-/** Ledger kinds that are rewards, and the filter each belongs to (1 promotions, 2 activities, 3 cashback and referrals, 4 other). */
+/** Ledger kinds that are rewards, and the filter each belongs to (1 promotions, 2 activities, 3 cashback and referrals, 5 staff, 4 other). */
 const REWARD_TYPES = ["bonus", "voucher", "level_bonus", "game", "adjust", "cashback_earn", "cashback_claim", "aff_earn", "aff_transfer"];
-const CATEGORY = { promo: 1, activity: 2, cashback: 3 } as const;
+const CATEGORY = { promo: 1, activity: 2, cashback: 3, staff: 5 } as const;
 const ACTIVITY_POINTS = ["wheel", "checkin", "mission", "redeem"];
-const STAFF_NOTE = ["adjust", "points_adjust", "points_topup"];
+/** What staff added or took from the back office: theirs to explain (their note may be internal), done by staff. */
+const BY_STAFF = ["adjust", "points_adjust", "points_topup"];
 
 /**
  * Promotions, activities and points: the money ledger's rewards and the points ledger together, one entry per
@@ -203,11 +205,11 @@ const STAFF_NOTE = ["adjust", "points_adjust", "points_topup"];
 async function rewards(userId: number, query: HistoryQuery, since: number, offset: number, find: Find): Promise<HistoryPage> {
   const category = CATEGORY[query.filter as keyof typeof CATEGORY] ?? null;
   const money = `SELECT COALESCE(ref, CONCAT('t', id)) AS k, id, created_at AS happened, amount AS money, 0 AS points, type AS tkind, NULL AS pkind, wallet, note, ref,
-      CASE WHEN type IN ('bonus','voucher','level_bonus') THEN 1 WHEN type = 'game' THEN 2 WHEN type IN ('cashback_earn','cashback_claim','aff_earn','aff_transfer') THEN 3 ELSE 4 END AS cat
+      CASE WHEN type IN ('bonus','voucher','level_bonus') THEN 1 WHEN type = 'game' THEN 2 WHEN type IN ('cashback_earn','cashback_claim','aff_earn','aff_transfer') THEN 3 WHEN type = 'adjust' THEN 5 ELSE 4 END AS cat
     FROM transactions WHERE user_id = ? AND type IN (${REWARD_TYPES.map(() => "?").join(",")})
       AND NOT (wallet <> 'balance' AND type IN ('cashback_claim','aff_transfer')) AND created_at >= ? ${find ? "AND (ref LIKE ? OR note LIKE ? OR ABS(amount) = ?)" : ""}`;
   const points = `SELECT COALESCE(ref, CONCAT('p', id)) AS k, id, created_at, 0, amount, NULL, kind, NULL, note, ref,
-      CASE WHEN kind IN ('wheel','checkin','mission','redeem','deposit') THEN 2 ELSE 4 END
+      CASE WHEN kind IN ('wheel','checkin','mission','redeem','deposit') THEN 2 WHEN kind IN ('topup','adjust') THEN 5 ELSE 4 END
     FROM point_moves WHERE user_id = ? AND created_at >= ? ${find ? "AND (ref LIKE ? OR note LIKE ? OR ABS(amount) = ?)" : ""}`;
   const params = [
     userId,
@@ -246,7 +248,10 @@ async function rewards(userId: number, query: HistoryQuery, since: number, offse
         // Activities name themselves; a reference is only worth showing on what staff paid or a coupon.
         ref: ACTIVITY_POINTS.includes(kind) || kind.startsWith("points_") ? null : r.ref,
         // What staff typed on an adjustment is theirs (it may be an internal note); the system's own notes show.
-        note: STAFF_NOTE.includes(kind) ? null : r.note,
+        note: BY_STAFF.includes(kind) ? null : r.note,
+        byStaff: BY_STAFF.includes(kind),
+        // Credit staff added while the member was under a condition waits as held credit (a deduction never is).
+        held: r.wallet === "held",
       });
     }),
   );

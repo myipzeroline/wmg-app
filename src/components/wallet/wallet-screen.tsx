@@ -1508,7 +1508,7 @@ const KIND_LABEL: Record<string, string> = {
   withdraw: "ถอนเงิน",
   bonus: "โบนัสโปรโมชั่น",
   voucher: "คูปอง",
-  adjust: "ปรับยอดโดยเจ้าหน้าที่",
+  adjust: "เจ้าหน้าที่เติมเครดิต",
   game: "รางวัลกิจกรรม",
   level_bonus: "โบนัสเลื่อนระดับ VIP",
   cashback_claim: "รับยอดเงินคืน",

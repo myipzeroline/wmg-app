@@ -40,20 +40,26 @@ const FILTER_LABEL: Record<HistoryFilter, string> = {
   promo: "โปรโมชั่น",
   activity: "กิจกรรมและแต้ม",
   cashback: "คืนยอดเสีย · ค่าแนะนำ",
+  staff: "โดยเจ้าหน้าที่",
 };
 
 /** Short, beside the search box (the calendar in front says they are a time range). */
 const RANGE_LABEL: Record<HistoryRange, string> = { 0: "ทั้งหมด", 7: "7 วัน", 30: "30 วัน", 90: "90 วัน" };
 
-/** What each entry is, and its painted piece (a withdrawal shows its bank's logo, a game move the game's). */
-const KIND: Record<string, { label: string; icon: GameIconName }> = {
+type Kind = { label: string; icon: GameIconName };
+
+/**
+ * What each entry is, and its painted piece (a withdrawal shows its bank's logo, a game move the game's).
+ * `minus`: what the entry is when it took credit or points away (staff deducting) instead of adding them.
+ */
+const KIND: Record<string, Kind & { minus?: Kind }> = {
   deposit: { label: "ฝากเงิน", icon: "wallet" },
   withdraw: { label: "ถอนเงิน", icon: "money-bag" },
   bonus: { label: "โบนัสโปรโมชั่น", icon: "gift" },
   voucher: { label: "คูปอง", icon: "sparkle" },
   level_bonus: { label: "โบนัสเลื่อนระดับ VIP", icon: "crown" },
   game: { label: "รางวัลกิจกรรม", icon: "trophy" },
-  adjust: { label: "ปรับยอดโดยเจ้าหน้าที่", icon: "chat" },
+  adjust: { label: "เจ้าหน้าที่เติมเครดิต", icon: "wallet", minus: { label: "เจ้าหน้าที่หักเครดิต", icon: "money-bag" } },
   cashback_earn: { label: "คืนยอดเสีย", icon: "coin" },
   cashback_claim: { label: "รับยอดเงินคืน", icon: "coin" },
   aff_earn: { label: "ค่าแนะนำเพื่อน", icon: "handshake" },
@@ -63,8 +69,9 @@ const KIND: Record<string, { label: string; icon: GameIconName }> = {
   mission: { label: "ภารกิจรายวัน", icon: "fire" },
   redeem: { label: "แลกแต้มเป็นเครดิต", icon: "gift" },
   points_deposit: { label: "แต้มจากยอดฝาก", icon: "coin" },
-  points_topup: { label: "เจ้าหน้าที่เติมแต้ม", icon: "coin" },
-  points_adjust: { label: "ปรับแต้มโดยเจ้าหน้าที่", icon: "coin" },
+  // Points a credit top-up by staff earned, from before the two shared a reference (they show as one entry since).
+  points_topup: { label: "แต้มจากการเติมเครดิต", icon: "coin" },
+  points_adjust: { label: "เจ้าหน้าที่เพิ่มแต้ม", icon: "coin", minus: { label: "เจ้าหน้าที่หักแต้ม", icon: "coin" } },
 };
 
 const TONE: Record<HistoryStatus, string> = {
@@ -388,7 +395,8 @@ export function HistoryView({ tab, filter, range, typed, page, result, waiting, 
 function Entry({ tab, item, when, doneWhen }: { tab: HistoryTab; item: HistoryItem; when: string; doneWhen: string | null }) {
   const { t } = useI18n();
   const baht = creditsOf(t);
-  const kind = KIND[item.kind];
+  const listed = KIND[item.kind];
+  const kind = listed?.minus && (item.money || item.points) < 0 ? listed.minus : listed;
   const game = item.game ? TRANSFER_GAME_NAME[item.game] : null;
   const title =
     item.kind === "game_in" || item.kind === "game_out"
@@ -400,6 +408,10 @@ function Entry({ tab, item, when, doneWhen }: { tab: HistoryTab; item: HistoryIt
   if (item.bonus > 0) facts.push({ label: t("โบนัส"), value: `+${baht(item.bonus)}` });
   if (item.bank) facts.push({ label: t("เข้าบัญชี"), value: `${BANK_NAMES[item.bank.code] ? t(BANK_NAMES[item.bank.code]) : item.bank.code.toUpperCase()} ···${item.bank.last}` });
   if (item.kind === "game_in" || item.kind === "game_out") facts.push({ label: t("ทำรายการโดย"), value: item.byStaff ? t("เจ้าหน้าที่ทำให้") : t("คุณ") });
+  // Credit and points staff added or took from the back office; credit added goes to the main wallet, or waits as
+  // held credit while the member is under a condition.
+  if (tab === "reward" && item.byStaff) facts.push({ label: t("ทำรายการโดย"), value: t("เจ้าหน้าที่") });
+  if (item.kind === "adjust" && item.money > 0) facts.push({ label: t("เข้ากระเป๋า"), value: item.held ? t("เครดิตรอเติม (กดเติมได้ที่หน้าแรก)") : t("กระเป๋าหลัก") });
   if (item.status === "returned") facts.push({ label: t("ผล"), value: t("โยกไม่สำเร็จ คืนเงินเข้ากระเป๋าหลักแล้ว") });
   if (item.kind === "withdraw" && item.status === "failed") facts.push({ label: t("ผล"), value: t("คืนเงินเข้ากระเป๋าหลักแล้ว") });
   if (item.kind === "cashback_earn") facts.push({ label: t("เข้ากระเป๋า"), value: t("เงินคืน (กดรับได้ที่แท็บรางวัล)") });
