@@ -18,10 +18,12 @@ const store = ((globalThis as unknown as { __genzMemberDb?: Store }).__genzMembe
 /** The connection the current async call chain is pinned to, and whether a transaction is open on it. */
 const context = new AsyncLocalStorage<{ conn: PoolConnection; inTx: boolean; hooks?: (() => void)[] }>();
 
-/** Session settings applied to every new connection before it runs anything else. */
+/**
+ * Session settings applied to every new connection before it runs anything else: one statement, as each is a round
+ * trip to the database before the connection's first query (tx_isolation is MariaDB's name for the isolation level).
+ */
 const SESSION_SQL = [
-  "SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION', SESSION innodb_lock_wait_timeout = 10, SESSION time_zone = '+07:00'",
-  "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+  "SET SESSION sql_mode = 'STRICT_ALL_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ZERO_DATE,NO_ZERO_IN_DATE,NO_ENGINE_SUBSTITUTION', SESSION innodb_lock_wait_timeout = 10, SESSION time_zone = '+07:00', SESSION tx_isolation = 'READ-COMMITTED'",
 ];
 
 function databaseUrl(): string {
