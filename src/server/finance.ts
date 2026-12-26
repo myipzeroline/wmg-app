@@ -346,6 +346,11 @@ export async function requestWithdrawal(userId: number, ip: string | null, now =
   const record = async (): Promise<WithdrawalMade> => {
     const u = (await q1<User>("SELECT status, balance, turnover_required, bank_code, bank_account, bank_name, phone, name FROM users WHERE id = ? FOR UPDATE", userId))!;
     if (u.status !== "active" || !u.bank_code || !u.bank_account || !u.bank_name) throw new Refusal(fail("บัญชีของคุณใช้งานไม่ได้ในตอนนี้ กรุณาติดต่อแอดมิน"));
+    // Everything in the wallet is taken: a bonus with turnover that landed since the check above (while the games were
+    // read) must not go out with it. A bonus and its turnover are written together under this lock.
+    if (Number(u.turnover_required) > 0) {
+      throw new Refusal(fail("ต้องทำยอดเล่นอีก {amount} เครดิต จากโบนัสโปรโมชั่นก่อนถอน", { amount: baht(Number(u.turnover_required)) }));
+    }
     if ((await today()) >= w.withdrawPerDay) throw new Refusal(perDay());
     // Under the member's row lock: two requests at once cannot both fit in the level's daily limit.
     const left = cap ? cap.tier.withdrawDaily - (await withdrawnSince(userId, dayStartMs(dayKey(now)))) : null;
