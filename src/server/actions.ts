@@ -364,7 +364,9 @@ export async function withdrawAllAction(): Promise<Result<{ amount: number; capp
   if (!r.ok) return r;
   const message =
     r.cut > 0
-      ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต"
+      ? r.capped
+        ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต ยอดที่เหลือถอนได้ครั้งถัดไป"
+        : "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต"
       : r.capped
         ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ยอดที่เหลือถอนได้ครั้งถัดไป"
         : "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ";

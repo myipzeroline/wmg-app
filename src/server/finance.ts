@@ -1,5 +1,5 @@
 import "server-only";
-import { centsOfUnits, isWholeCents, withdrawAll } from "@/lib/credits";
+import { centsOfUnits, isWholeCents, withdrawUnderCap } from "@/lib/credits";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen, type BirthdayProblem } from "@/lib/promo-rules";
 import { randomInt } from "node:crypto";
 import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, touchMember, tx, withLock } from "@/server/db";
@@ -475,17 +475,17 @@ export async function requestWithdrawal(userId: number, ip: string | null, now =
     // a withdrawal refused below cuts nothing. The usual limits then apply to what is left.
     const balance = Number(u.balance);
     const capped = await withdrawalCap(userId, await guardSettings(), balance);
-    const cut = capped ? capCut(balance, capped.cap, capped.withdrawn, capped.refunded).cut : 0;
-    const take = withdrawAll(balance - cut, { min: w.withdrawMin, max: w.withdrawMax, left });
+    const take = withdrawUnderCap(balance, capped ? capped.room : null, { min: w.withdrawMin, max: w.withdrawMax, left });
     if (!take.ok) {
       throw new Refusal(
         take.short === "day"
           ? fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(Math.max(0, left ?? 0)) })
-          : capped && cut > 0
-            ? fail("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: baht(capped.room), min: baht(w.withdrawMin) })
+          : take.short === "cap"
+            ? fail("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: baht(capped?.room ?? 0), min: baht(w.withdrawMin) })
             : fail("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", { credits: baht(w.withdrawMin), amount: usd(w.withdrawMin) }),
       );
     }
+    const cut = take.cut;
     const id = (
       await run("INSERT INTO withdrawals (user_id, amount, bank_code, bank_account, bank_name, created_at) VALUES (?, ?, ?, ?, ?, ?)", userId, take.units, u.bank_code, u.bank_account, u.bank_name, now)
     ).lastId;

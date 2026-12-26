@@ -1294,6 +1294,9 @@ const messages: Messages = {
   "ถอนได้สูงสุด {max} เครดิต (ยอดฝาก × {x})": "You can withdraw at most {max} credits (deposit × {x}).",
   "ยอดคืนที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ": "Cashback you claim can be withdrawn up to {x}x what you claimed",
   "ค่าคอมที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ": "Commission you claim can be withdrawn up to {x}x what you claimed",
+  // a withdrawal both cut above the cap and held back by a limit (server/actions.ts, wallet-screen.tsx)
+  "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต ยอดที่เหลือถอนได้ครั้งถัดไป": "Withdrawal of {credits} credits (${amount}) requested. {cut} credits above your withdrawal cap were cut; the rest can be withdrawn next time.",
+  "รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว ยอดที่เหลือถอนได้ครั้งถัดไป": "Our team will transfer {amount} to your account. {cut} credits above your withdrawal cap were cut; the rest can be withdrawn next time.",
 };
 
 export default messages;

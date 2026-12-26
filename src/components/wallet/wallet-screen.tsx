@@ -1,6 +1,6 @@
 "use client";
 
-import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents, withdrawableUnits, withdrawAll } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents, withdrawableUnits, withdrawUnderCap } from "@/lib/credits";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -1272,8 +1272,9 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
   // what may still be withdrawn is cut as they withdraw: the card says so, and asks before it happens.
   const available = totalBalance(member);
   const capLeft = member.guard?.cap?.left ?? null;
+  // The same reckoning the server makes (lib/credits withdrawUnderCap); `cut` is what a withdrawal now would cut.
+  const take = wallet ? withdrawUnderCap(available, capLeft, { min: wallet.withdrawMin, max: wallet.withdrawMax }) : null;
   const cut = capLeft !== null ? Math.max(0, available - capLeft) : 0;
-  const take = wallet ? withdrawAll(available - cut, { min: wallet.withdrawMin, max: wallet.withdrawMax }) : null;
   const dust = available - cut - withdrawableUnits(available - cut);
   const timesLeft = wallet ? Math.max(0, wallet.withdrawPerDay - member.withdrawalsToday) : 1;
   const inCredits = (u: number) => ({ credits: formatCredits(u), amount: usd(u) });
@@ -1305,7 +1306,12 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
         amount: t("{n} เครดิต", { n: formatCredits(ok.data.amount) }),
         message:
           ok.data.cut > 0
-            ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว", { amount: formatDollars(ok.data.amount), cut: formatCredits(ok.data.cut) })
+            ? ok.data.capped
+              ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว ยอดที่เหลือถอนได้ครั้งถัดไป", {
+                  amount: formatDollars(ok.data.amount),
+                  cut: formatCredits(ok.data.cut),
+                })
+              : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว", { amount: formatDollars(ok.data.amount), cut: formatCredits(ok.data.cut) })
             : ok.data.capped
               ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป", { amount: formatDollars(ok.data.amount) })
               : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ", { amount: formatDollars(ok.data.amount) }),
@@ -1356,7 +1362,13 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
         // The withdrawal cap of the condition the member is under, and what a withdrawal now would cut.
         <div role="status" className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist">
           <p className="text-pretty">{t("อั้นถอน: ถอนได้สูงสุดอีก {credits} เครดิต จากโบนัสที่รับ", { credits: formatCredits(member.guard.cap.left) })}</p>
-          {cut > 0 ? <p className="mt-1 text-coral text-pretty">{t("ยอดที่เกิน {credits} เครดิตจะถูกตัดทิ้งเมื่อกดถอน", { credits: formatCredits(cut) })}</p> : null}
+          {cut > 0 && take?.ok ? <p className="mt-1 text-coral text-pretty">{t("ยอดที่เกิน {credits} เครดิตจะถูกตัดทิ้งเมื่อกดถอน", { credits: formatCredits(cut) })}</p> : null}
+          {take && !take.ok && take.short === "cap" && wallet ? (
+            // The cap leaves less than the minimum: nothing can be withdrawn (nor cut) until the condition ends.
+            <p className="mt-1 text-coral text-pretty">
+              {t("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: formatCredits(member.guard.cap.left), min: formatCredits(wallet.withdrawMin) })}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {member.bank ? (
@@ -1387,7 +1399,7 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
             ) : inGames ? (
               // Credit in a game first: the note above says how, and "not enough" would say the wrong thing.
               <p className="mt-1 text-sm text-mist text-pretty">{t("โยกเครดิตจากเกมกลับกระเป๋าหลักก่อน แล้วยอดที่ถอนได้จะแสดงที่นี่")}</p>
-            ) : wallet ? (
+            ) : cut > 0 ? null : wallet ? (
               <p className="mt-1 text-sm text-coral text-pretty">{t("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", inCredits(wallet.withdrawMin))}</p>
             ) : null}
           </div>

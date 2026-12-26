@@ -74,6 +74,21 @@ export function withdrawAll(balance: number, { min, max, left = null }: { min: n
   return { ok: true, units, capped: units === all ? null : units === today ? "day" : "max" };
 }
 
+/** A withdrawal of everything under a withdrawal cap (withdrawUnderCap): what goes, and what is cut with it. */
+export type CappedWithdrawal = { ok: true; units: number; capped: "max" | "day" | null; cut: number } | { ok: false; short: "balance" | "day" | "cap" };
+
+/**
+ * A withdrawal of everything while the member's condition carries a withdrawal cap (อั้นถอน): what is above the room
+ * the cap leaves is cut, then the usual limits apply to the rest (withdrawAll). `room`: null for no cap. Short "cap"
+ * when the cap leaves less than the minimum: then nothing goes and nothing is cut.
+ */
+export function withdrawUnderCap(balance: number, room: number | null, limits: { min: number; max: number; left?: number | null }): CappedWithdrawal {
+  const cut = room === null ? 0 : Math.max(0, balance - Math.max(0, room));
+  const take = withdrawAll(balance - cut, limits);
+  if (!take.ok) return { ok: false, short: cut > 0 && take.short === "balance" ? "cap" : take.short };
+  return { ok: true, units: take.units, capped: take.capped, cut };
+}
+
 const grouped = (n: number, digits: number) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 /** "$1,234.50" (cents always shown); `sign` puts + before a gain. */
