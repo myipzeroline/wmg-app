@@ -356,11 +356,16 @@ export type WithdrawalMade = { ok: true; id: number; amount: number; capped: "ma
 
 /**
  * The withdrawal cap of the condition the member is under (server/rules/credit-guard), with the room it leaves: the cap
- * less what was withdrawn since the condition began (requests not turned down). Null while there is none: no cap kept
- * (or the back office's migration 42 not yet run), or the condition is over (its source switched off, the credit
- * under the line). Read inside the withdrawal's transaction, the member's row locked.
+ * less what was withdrawn since the condition began (requests not turned down), plus the member's own money refunded
+ * meanwhile from a withdrawal made before it began (turned down since: it came back into the balance, never under the
+ * cap). Null while there is none: no cap kept (or the back office's migration 42 not yet run), or the condition is over
+ * (its source switched off, the credit under the line). Read inside the withdrawal's transaction, the member's row locked.
  */
-export async function withdrawalCap(userId: number, g: GuardSettings, balance: number): Promise<{ cap: number; withdrawn: number; room: number } | null> {
+export async function withdrawalCap(
+  userId: number,
+  g: GuardSettings,
+  balance: number,
+): Promise<{ cap: number; withdrawn: number; refunded: number; room: number } | null> {
   const row = await tolerateMissingColumn(
     () => q1<{ condition_source: string | null; condition_since: number | null; condition_cap: number | null }>("SELECT condition_source, condition_since, condition_cap FROM users WHERE id = ?", userId),
     undefined,
@@ -368,10 +373,19 @@ export async function withdrawalCap(userId: number, g: GuardSettings, balance: n
   if (!row || row.condition_cap === null || row.condition_since === null) return null;
   if (!guardState(g, { source: row.condition_source, credit: balance, turnover: 0, capped: true }).bound) return null;
   const cap = Number(row.condition_cap);
-  const withdrawn = Number(
-    (await q1<{ n: number | null }>("SELECT SUM(amount) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, Number(row.condition_since)))?.n ?? 0,
+  const since = Number(row.condition_since);
+  const sums = await q1<{ withdrawn: number | null; refunded: number | null }>(
+    `SELECT SUM(CASE WHEN created_at >= ? AND status <> 'rejected' THEN amount ELSE 0 END) AS withdrawn,
+            SUM(CASE WHEN created_at < ? AND status = 'rejected' AND reviewed_at >= ? THEN amount ELSE 0 END) AS refunded
+     FROM withdrawals WHERE user_id = ?`,
+    since,
+    since,
+    since,
+    userId,
   );
-  return { cap, withdrawn, room: capCut(balance, cap, withdrawn).room };
+  const withdrawn = Number(sums?.withdrawn ?? 0);
+  const refunded = Number(sums?.refunded ?? 0);
+  return { cap, withdrawn, refunded, room: capCut(balance, cap, withdrawn, refunded).room };
 }
 
 /** A move in or out of a game not finished: its credit is on its way somewhere. */
@@ -461,7 +475,7 @@ export async function requestWithdrawal(userId: number, ip: string | null, now =
     // a withdrawal refused below cuts nothing. The usual limits then apply to what is left.
     const balance = Number(u.balance);
     const capped = await withdrawalCap(userId, await guardSettings(), balance);
-    const cut = capped ? capCut(balance, capped.cap, capped.withdrawn).cut : 0;
+    const cut = capped ? capCut(balance, capped.cap, capped.withdrawn, capped.refunded).cut : 0;
     const take = withdrawAll(balance - cut, { min: w.withdrawMin, max: w.withdrawMax, left });
     if (!take.ok) {
       throw new Refusal(
