@@ -351,11 +351,6 @@ export async function depositStatusAction(depositId: number): Promise<Result<{ s
 }
 
 /**
- * A withdrawal, asked for in credits, as members hold and see them: a whole number or one decimal (0.1 credit is the
- * cent a bank transfer carries). Named apart from the dollar-reading action it replaced, so a page left open from
- * before can never send dollars to be read as credits.
- */
-/**
  * Withdraw everything in the main wallet: the server works the amount out as the request is made (the screen's figure
  * is a preview), within the limits; the rest of a bigger balance waits for the next withdrawal.
  */

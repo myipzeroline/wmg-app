@@ -14,8 +14,9 @@ import { InsufficientFundsError, move } from "@/server/wallet";
 import { giveCredit, guarded, type Guard } from "@/server/credit-guard";
 import { levelOf, withdrawnSince } from "@/server/levels";
 import { numberRequest } from "@/server/request-refs";
-import { balancesOf, inFlight, moveLock, syncMemberDays } from "@/server/transfer-games";
-import { PRODUCT_NAME, transferReady } from "@/server/transfer-api";
+import { balancesOf, moveLock, openMoves, syncMemberDays } from "@/server/transfer-games";
+import { getUser, PRODUCT_NAME, transferReady } from "@/server/transfer-api";
+import { withdrawHold, type GameHold } from "@/lib/transfer-games";
 import { isComeback } from "@/lib/comeback";
 
 /**
@@ -289,22 +290,38 @@ export async function cancelDeposit(userId: number, depositId: number): Promise<
 /** A withdrawal of everything, made: its request, what it took, and the limit that held part of it back (none: all of it). */
 export type WithdrawalMade = { ok: true; id: number; amount: number; capped: "max" | "day" | null };
 
+/** A move in or out of a game not finished: its credit is on its way somewhere. */
+const moving = () => fail("มีรายการโยกเครดิตกับเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน");
+
 /**
- * Why Pussy888 or 918Kiss keep a withdrawal back, or null: a move into one not finished, a game that does not answer,
- * or credit in them (it cannot be withdrawn from there; the member moves it back to the main wallet first). A game
- * this site has no API for is left out: its credit can be neither read nor moved from here.
+ * Why Pussy888 or 918Kiss keep a withdrawal of everything back, or null (lib/transfer-games withdrawHold): a move in or
+ * out not finished, credit in them (it cannot be withdrawn from there; the member moves it back first), or a game that
+ * does not answer. A game this site has no API for is left out: its credit can be neither read nor moved from here. An
+ * account the game no longer has holds nothing; balancesOf cannot tell that from no answer, so the game is asked again.
  */
 async function gamesHolding(userId: number): Promise<Fail | null> {
   if (!(await hasTransferAccount(userId))) return null;
-  const [games, flying] = await Promise.all([balancesOf(userId), inFlight(userId)]);
-  if (flying > 0) return fail("มีรายการโยกเครดิตเข้าเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน");
-  const silent = games.find((g) => !g.ok && transferReady(g.product));
-  if (silent) return fail("ตรวจเครดิตใน {game} ไม่ได้ในตอนนี้ ลองใหม่อีกสักครู่", { game: PRODUCT_NAME[silent.product] });
-  const holding = games.flatMap((g) => (g.ok && g.balance > 0 ? [g] : []));
-  if (holding.length === 0) return null;
+  const [games, moves] = await Promise.all([balancesOf(userId), openMoves(userId)]);
+  const states = await Promise.all(
+    games
+      .filter((g) => transferReady(g.product))
+      .map(async (g): Promise<GameHold> => {
+        if (g.ok) return { product: g.product, state: "credit", credit: g.balance };
+        try {
+          const user = await getUser(g.product, g.username);
+          return user ? { product: g.product, state: "credit", credit: user.balance } : { product: g.product, state: "gone" };
+        } catch {
+          return { product: g.product, state: "silent" };
+        }
+      }),
+  );
+  const hold = withdrawHold(states, moves.length);
+  if (!hold) return null;
+  if (hold.why === "moving") return moving();
+  if (hold.why === "silent") return fail("ตรวจเครดิตใน {game} ไม่ได้ในตอนนี้ ลองใหม่อีกสักครู่", { game: PRODUCT_NAME[hold.product] });
   return fail("มีเครดิตค้างอยู่ใน {games} รวม {credits} เครดิต โยกกลับกระเป๋าหลักก่อนถอน", {
-    games: holding.map((g) => PRODUCT_NAME[g.product]).join(" / "),
-    credits: baht(holding.reduce((sum, g) => sum + g.balance, 0)),
+    games: hold.products.map((p) => PRODUCT_NAME[p]).join(" / "),
+    credits: baht(hold.credit),
   });
 }
 
@@ -351,6 +368,8 @@ export async function requestWithdrawal(userId: number, ip: string | null, now =
     if (Number(u.turnover_required) > 0) {
       throw new Refusal(fail("ต้องทำยอดเล่นอีก {amount} เครดิต จากโบนัสโปรโมชั่นก่อนถอน", { amount: baht(Number(u.turnover_required)) }));
     }
+    // A move in or out of a game begun since the games were read (were the transfer lock ever lost) holds it back too.
+    if ((await openMoves(userId)).length > 0) throw new Refusal(moving());
     if ((await today()) >= w.withdrawPerDay) throw new Refusal(perDay());
     // Under the member's row lock: two requests at once cannot both fit in the level's daily limit.
     const left = cap ? cap.tier.withdrawDaily - (await withdrawnSince(userId, dayStartMs(dayKey(now)))) : null;

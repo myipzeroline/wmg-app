@@ -315,7 +315,7 @@ export function WalletScreen({ promotions }: { promotions: Promotion[] }) {
       {panel(
         "withdraw",
         <>
-          <WithdrawCard member={member} />
+          <WithdrawCard member={member} active={tab === "withdraw"} />
           <HistoryLink to="withdraw" label="ดูประวัติการถอน" />
         </>,
       )}
@@ -1147,16 +1147,17 @@ function SenderRule({ payer }: { payer: Member["bank"] }) {
 /* ---------------------------------------------------------------- withdraw */
 
 /**
- * The member's credit in Pussy888 and 918Kiss, read live from the games for a member with an account in either: when
- * the withdraw card opens, whenever the main balance or the moves into games change (as a move does), and after each
- * withdrawal asked for. `checking` while the read for what the member holds now is out.
+ * The member's credit in Pussy888 and 918Kiss, read live from the games for a member with an account in either, only
+ * while the withdraw tab is shown (a read waits on slow games, and the site's actions run one at a time): each time it
+ * is shown, whenever the main balance or the moves into games change (as a move does), and after a refusal (`round`).
+ * `checking` while the read for what the member holds now is out.
  */
-function useGameCredit(member: Member, asked: number) {
+function useGameCredit(member: Member, round: number, active: boolean) {
   const has = member.transfer.games.some((g) => g.ready && g.account);
-  const key = `${member.siteBalance}|${member.transfer.inFlight}|${asked}`;
+  const key = `${member.siteBalance}|${member.transfer.inFlight}|${round}`;
   const [read, setRead] = useState<{ key: string; games: TransferBalance[] } | null>(null);
   useEffect(() => {
-    if (!has) return;
+    if (!has || !active) return;
     let live = true;
     transferBalancesAction()
       .then((r) => {
@@ -1168,8 +1169,8 @@ function useGameCredit(member: Member, asked: number) {
     return () => {
       live = false;
     };
-  }, [has, key]);
-  return { checking: has && read?.key !== key, games: read?.games ?? [] };
+  }, [has, active, key]);
+  return { checking: has && active && read?.key !== key, games: read?.games ?? [] };
 }
 
 /**
@@ -1182,7 +1183,7 @@ function GameCreditNote({ member, credit }: { member: Member; credit: ReturnType
   if (member.transfer.inFlight > 0) {
     return (
       <p role="status" className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist text-pretty">
-        {t("มีรายการโยกเครดิตเข้าเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน")}
+        {t("มีรายการโยกเครดิตกับเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน")}
       </p>
     );
   }
@@ -1223,13 +1224,13 @@ function GameCreditNote({ member, credit }: { member: Member; credit: ReturnType
  * within the maximum per withdrawal and the VIP level's day (the rest then waits for the next withdrawal). Credit in
  * Pussy888 or 918Kiss holds it back until moved to the main wallet.
  */
-function WithdrawCard({ member }: { member: Member }) {
+function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
   const { t, locale, href } = useI18n();
   const shortDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const site = useSiteInfo();
   const { busy, run } = useRun();
-  const [asked, setAsked] = useState(0);
-  const credit = useGameCredit(member, asked);
+  const [round, setRound] = useState(0);
+  const credit = useGameCredit(member, round, active);
   const wallet = site?.wallet;
   // What the member holds right now (the server has the last word).
   const available = totalBalance(member);
@@ -1240,13 +1241,23 @@ function WithdrawCard({ member }: { member: Member }) {
   const inGames = member.transfer.inFlight > 0 || credit.games.some((g) => g.ok && g.balance > 0);
   const held = !take?.ok || timesLeft <= 0 || inGames || credit.checking;
 
+  // A move into a game not settled yet: look again now and then, so the line goes and the button comes back by itself.
+  useEffect(() => {
+    if (!active || member.transfer.inFlight <= 0) return;
+    const timer = setInterval(() => void refreshMember(), 20_000);
+    return () => clearInterval(timer);
+  }, [active, member.transfer.inFlight]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (held) return;
+    let sent = false;
     void run(
       "withdraw",
       () => withdrawAllAction(),
-      undefined,
+      () => {
+        sent = true;
+      },
       (ok) => ({
         tone: "info",
         title: t("ส่งคำขอถอนแล้ว"),
@@ -1255,7 +1266,10 @@ function WithdrawCard({ member }: { member: Member }) {
           ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป", { amount: formatDollars(ok.data.amount) })
           : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ", { amount: formatDollars(ok.data.amount) }),
       }),
-    ).finally(() => setAsked((n) => n + 1));
+    ).finally(() => {
+      // Refused: the games may be why, so they are read again (a withdrawal made changes the balance, which reads them anyway).
+      if (!sent) setRound((n) => n + 1);
+    });
   }
 
   return (
@@ -1319,6 +1333,9 @@ function WithdrawCard({ member }: { member: Member }) {
                   <p className="mt-1 text-xs text-dust text-pretty">{t("เศษ {n} เครดิตที่ไม่ถึง 0.1 เครดิต (1 เซนต์) โอนไม่ได้ จะอยู่ในกระเป๋าต่อ", { n: formatCredits(dust) })}</p>
                 ) : null}
               </>
+            ) : inGames ? (
+              // Credit in a game first: the note above says how, and "not enough" would say the wrong thing.
+              <p className="mt-1 text-sm text-mist text-pretty">{t("โยกเครดิตจากเกมกลับกระเป๋าหลักก่อน แล้วยอดที่ถอนได้จะแสดงที่นี่")}</p>
             ) : wallet ? (
               <p className="mt-1 text-sm text-coral text-pretty">{t("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", inCredits(wallet.withdrawMin))}</p>
             ) : null}
