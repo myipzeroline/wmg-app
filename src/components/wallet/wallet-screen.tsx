@@ -1,6 +1,6 @@
 "use client";
 
-import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents, withdrawableUnits, withdrawAll } from "@/lib/credits";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { popup, type PopupInput } from "@/lib/popup";
@@ -54,10 +55,12 @@ import {
   depositStatusAction,
   setBankAction,
   setBirthdayAction,
+  transferBalancesAction,
   uploadSlipAction,
   voucherAction,
-  withdrawAction,
+  withdrawAllAction,
   type Result,
+  type TransferBalance,
 } from "@/server/actions";
 import type { Promotion } from "@/server/public";
 import { BANKS, BANK_NAMES, BANK_SHORT } from "@/server/rules/banks";
@@ -111,8 +114,11 @@ function useRun() {
       if (notice) popup.show(notice(ok));
       else if (r.message) toast.success(t(r.message, r.vars));
       onDone?.(ok);
-    } catch {
-      toast.error(t("เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง"));
+    } catch (error) {
+      if (unstable_isUnrecognizedActionError(error)) {
+        popup.error({ title: t("เว็บมีการอัปเดต"), message: t("กำลังโหลดหน้าใหม่ แล้วลองอีกครั้ง") });
+        setTimeout(() => window.location.reload(), 1500);
+      } else toast.error(t("เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง"));
     } finally {
       setBusy(null);
     }
@@ -1141,75 +1147,115 @@ function SenderRule({ payer }: { payer: Member["bank"] }) {
 /* ---------------------------------------------------------------- withdraw */
 
 /**
- * Pussy888 and 918Kiss keep their own credit, which cannot be withdrawn from there: for a member with an
- * account in either, a reminder to move it back to the main balance first, one tap away.
+ * The member's credit in Pussy888 and 918Kiss, read live from the games for a member with an account in either: when
+ * the withdraw card opens, whenever the main balance or the moves into games change (as a move does), and after each
+ * withdrawal asked for. `checking` while the read for what the member holds now is out.
  */
-function GameCreditNote({ member }: { member: Member }) {
+function useGameCredit(member: Member, asked: number) {
+  const has = member.transfer.games.some((g) => g.ready && g.account);
+  const key = `${member.siteBalance}|${member.transfer.inFlight}|${asked}`;
+  const [read, setRead] = useState<{ key: string; games: TransferBalance[] } | null>(null);
+  useEffect(() => {
+    if (!has) return;
+    let live = true;
+    transferBalancesAction()
+      .then((r) => {
+        if (live) setRead({ key, games: r.ok ? r.data.games : [] });
+      })
+      .catch(() => {
+        if (live) setRead({ key, games: [] });
+      });
+    return () => {
+      live = false;
+    };
+  }, [has, key]);
+  return { checking: has && read?.key !== key, games: read?.games ?? [] };
+}
+
+/**
+ * Pussy888 and 918Kiss keep their own credit, which cannot be withdrawn from there: a game holding some shows it with
+ * the way back to the main wallet, one tap away, and the withdrawal waits until then (the server refuses it too).
+ */
+function GameCreditNote({ member, credit }: { member: Member; credit: ReturnType<typeof useGameCredit> }) {
   const { t } = useI18n();
   const { openTransfer } = useUI();
-  const games = member.transfer.games.filter((g) => g.ready && g.account);
-  if (games.length === 0) return null;
+  if (member.transfer.inFlight > 0) {
+    return (
+      <p role="status" className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist text-pretty">
+        {t("มีรายการโยกเครดิตเข้าเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน")}
+      </p>
+    );
+  }
+  const holding = credit.games.filter((g) => g.ok && g.balance > 0);
+  // A game this site cannot ask is left out, as the server leaves it out.
+  const silent = credit.games.filter((g) => !g.ok && member.transfer.games.some((x) => x.product === g.product && x.ready));
+  if (holding.length === 0 && silent.length === 0) return null;
   return (
-    <div className="mb-3 rounded-2xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist">
-      <p className="text-pretty">{t("เครดิตใน {games} ถอนตรงไม่ได้ โยกออกมาที่กระเป๋าหลักก่อน แล้วค่อยถอน", { games: games.map((g) => TRANSFER_GAME_NAME[g.product]).join(" / ") })}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {games.map((g) => (
-          <button key={g.product} type="button" aria-haspopup="dialog" onClick={() => openTransfer(g.product, "out")} className="btn btn-outline min-h-10 px-3 text-sm">
-            <ArrowUpFromLine className="size-4" aria-hidden />
-            {t("โยกออกจาก {game}", { game: TRANSFER_GAME_NAME[g.product] })}
-          </button>
-        ))}
-      </div>
+    <div role="status" className="mb-3 rounded-2xl border border-coral/45 bg-coral/10 px-3 py-2.5 text-sm text-cream">
+      {holding.length > 0 ? (
+        <>
+          <p className="font-semibold text-pretty">{t("ถอนได้เมื่อไม่มีเครดิตค้างในเกม โยกกลับกระเป๋าหลักก่อน")}</p>
+          <ul className="mt-2 flex flex-col gap-2">
+            {holding.map((g) => (
+              <li key={g.product} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="tabular-nums">{t("{game} มีเครดิต {credits} เครดิต", { game: TRANSFER_GAME_NAME[g.product], credits: formatCredits(g.balance) })}</span>
+                <button type="button" aria-haspopup="dialog" onClick={() => openTransfer(g.product, "out")} className="btn btn-outline min-h-10 px-3 text-sm">
+                  <ArrowUpFromLine className="size-4" aria-hidden />
+                  {t("โยกออกจาก {game}", { game: TRANSFER_GAME_NAME[g.product] })}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {silent.map((g) => (
+        <p key={g.product} className={cx("text-mist text-pretty", holding.length > 0 && "mt-2")}>
+          {t("ตรวจเครดิตใน {game} ไม่ได้ในตอนนี้ ลองใหม่อีกสักครู่", { game: TRANSFER_GAME_NAME[g.product] })}
+        </p>
+      ))}
     </div>
   );
 }
 
+/**
+ * Withdraw: everything in the main wallet, nothing to type. The card shows what that comes to (down to the cent: less
+ * than 0.1 credit stays) and the dollars that reach the bank; the server works it out again as the request is made,
+ * within the maximum per withdrawal and the VIP level's day (the rest then waits for the next withdrawal). Credit in
+ * Pussy888 or 918Kiss holds it back until moved to the main wallet.
+ */
 function WithdrawCard({ member }: { member: Member }) {
   const { t, locale, href } = useI18n();
-  const withdrawErrorId = useId();
   const shortDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
   const site = useSiteInfo();
   const { busy, run } = useRun();
-  const [amount, setAmount] = useState("");
+  const [asked, setAsked] = useState(0);
+  const credit = useGameCredit(member, asked);
   const wallet = site?.wallet;
-  const units = unitsTyped(amount);
   // What the member holds right now (the server has the last word).
-  const available: number | null = totalBalance(member);
+  const available = totalBalance(member);
+  const take = wallet ? withdrawAll(available, { min: wallet.withdrawMin, max: wallet.withdrawMax }) : null;
+  const dust = available - withdrawableUnits(available);
   const timesLeft = wallet ? Math.max(0, wallet.withdrawPerDay - member.withdrawalsToday) : 1;
-  const amountError =
-    amount === "" || !wallet
-      ? null
-      : units === null
-        ? t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง")
-        : units < wallet.withdrawMin
-          ? t("ถอนขั้นต่ำ ${amount}", { amount: usd(wallet.withdrawMin) })
-          : units > wallet.withdrawMax
-            ? t("ถอนได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(wallet.withdrawMax) })
-            : available !== null && units > available
-              ? t("ยอดเงินไม่พอ (ถอนได้สูงสุด ${amount})", { amount: usd(available) })
-            : null;
+  const inCredits = (u: number) => ({ credits: formatCredits(u), amount: usd(u) });
+  const inGames = member.transfer.inFlight > 0 || credit.games.some((g) => g.ok && g.balance > 0);
+  const held = !take?.ok || timesLeft <= 0 || inGames || credit.checking;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (units === null) {
-      toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
-      return;
-    }
-    if (amountError) {
-      toast.error(amountError);
-      return;
-    }
+    if (held) return;
     void run(
       "withdraw",
-      () => withdrawAction({ amount }),
-      () => setAmount(""),
-      () => ({
+      () => withdrawAllAction(),
+      undefined,
+      (ok) => ({
         tone: "info",
         title: t("ส่งคำขอถอนแล้ว"),
-        amount: formatDollars(units),
-        message: t("รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ"),
+        amount: t("{n} เครดิต", { n: formatCredits(ok.data.amount) }),
+        message: ok.data.capped
+          ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป", { amount: formatDollars(ok.data.amount) })
+          : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ", { amount: formatDollars(ok.data.amount) }),
       }),
-    );
+    ).finally(() => setAsked((n) => n + 1));
   }
 
   return (
@@ -1220,7 +1266,7 @@ function WithdrawCard({ member }: { member: Member }) {
           {t("รายการถอน {n} รายการกำลังดำเนินการ แจ้งให้ทราบทันทีเมื่อโอนแล้ว", { n: member.withdrawalsPending })}
         </p>
       ) : null}
-      <GameCreditNote member={member} />
+      <GameCreditNote member={member} credit={credit} />
       {member.turnoverRequired > 0 ? (
         // Why a withdrawal may be refused, where the member is about to ask for one, and which bonuses it comes from
         <div className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist">
@@ -1259,35 +1305,46 @@ function WithdrawCard({ member }: { member: Member }) {
               </p>
             </div>
           </div>
-          <label className="block">
-            <span className="mb-1.5 block text-[0.9375rem] font-medium text-cream">{t("จำนวนเงินที่ถอน ($)")}</span>
-            <input
-              inputMode="numeric"
-              value={amount}
-              onChange={(e) => setAmount(dollarInput(e.target.value))}
-              placeholder={wallet ? t("ขั้นต่ำ ${min}", { min: usd(wallet.withdrawMin) }) : "10"}
-              aria-invalid={amountError ? true : undefined}
-              aria-describedby={amountError ? withdrawErrorId : undefined}
-              className="field-input text-lg tabular-nums"
-            />
-            {amountError ? (
-              <span id={withdrawErrorId} className="mt-1.5 block text-sm text-coral">
-                {amountError}
-              </span>
+          {/* Everything in the main wallet: what it comes to, and the dollars that reach the bank. */}
+          <div aria-live="polite" className="rounded-2xl bg-velvet-950 p-3">
+            <p className="text-[0.9375rem] font-medium text-cream">{t("ถอนทั้งหมด")}</p>
+            {take?.ok ? (
+              <>
+                <p className="mt-0.5 text-2xl font-semibold text-gold-300 tabular-nums">{t("{n} เครดิต", { n: formatCredits(take.units) })}</p>
+                <p className="text-sm text-mist tabular-nums">{t("= {amount} โอนเข้าบัญชีของคุณ", { amount: formatDollars(take.units) })}</p>
+                {take.capped ? (
+                  <p className="mt-1.5 text-sm text-gold-300 text-pretty">{t("ครั้งนี้ถอนได้สูงสุด {credits} เครดิต (${amount}) ยอดที่เหลือถอนครั้งถัดไป", inCredits(take.units))}</p>
+                ) : null}
+                {dust > 0 ? (
+                  <p className="mt-1 text-xs text-dust text-pretty">{t("เศษ {n} เครดิตที่ไม่ถึง 0.1 เครดิต (1 เซนต์) โอนไม่ได้ จะอยู่ในกระเป๋าต่อ", { n: formatCredits(dust) })}</p>
+                ) : null}
+              </>
+            ) : wallet ? (
+              <p className="mt-1 text-sm text-coral text-pretty">{t("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", inCredits(wallet.withdrawMin))}</p>
             ) : null}
-          </label>
+          </div>
           {wallet ? (
             <p className={cx("-mt-1 text-sm", timesLeft > 0 ? "text-mist" : "text-coral")}>
               {timesLeft > 0 ? t("วันนี้ถอนได้อีก {n} ครั้ง", { n: timesLeft }) : t("ถอนได้วันละ {n} ครั้ง", { n: wallet.withdrawPerDay })}
             </p>
           ) : null}
-          <button type="submit" disabled={busy !== null || !!amountError || timesLeft <= 0} className="btn btn-lg btn-outline w-full">
-            {busy === "withdraw" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowUpFromLine className="size-5" aria-hidden />}
-            {t("ถอนเงิน")}
+          <button type="submit" disabled={busy !== null || held} className="btn btn-lg btn-outline w-full">
+            {busy === "withdraw" || credit.checking ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowUpFromLine className="size-5" aria-hidden />}
+            {take?.ok ? t("ถอนทั้งหมด {n} เครดิต", { n: formatCredits(take.units) }) : t("ถอนทั้งหมด")}
           </button>
           <ul className="flex flex-col gap-1 text-xs text-dust">
             <li>{t("ออกจากหน้าเล่นที่เปิดค้างไว้ก่อนกดถอน เพื่อให้ดึงเครดิตกลับมาได้ครบ")}</li>
-            {wallet ? <li>{t("ถอนได้ครั้งละ ${min} ถึง ${max} วันละ {n} ครั้ง", { min: usd(wallet.withdrawMin), max: usd(wallet.withdrawMax), n: wallet.withdrawPerDay })}</li> : null}
+            {wallet ? (
+              <li>
+                {t("ถอนครั้งละทั้งหมดในกระเป๋าหลัก ขั้นต่ำ {min} เครดิต (${minUsd}) สูงสุดครั้งละ {max} เครดิต (${maxUsd}) วันละ {n} ครั้ง", {
+                  min: formatCredits(wallet.withdrawMin),
+                  max: formatCredits(wallet.withdrawMax),
+                  minUsd: usd(wallet.withdrawMin),
+                  maxUsd: usd(wallet.withdrawMax),
+                  n: wallet.withdrawPerDay,
+                })}
+              </li>
+            ) : null}
             <li>{t("เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น ต้องการเปลี่ยนบัญชีกรุณาติดต่อแอดมิน")}</li>
           </ul>
         </form>

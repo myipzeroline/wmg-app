@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { centsOfDollarText, unitsOfCents } from "@/lib/credits";
+import { centsOfDollarText, centsOfUnits, formatCredits, unitsOfCents } from "@/lib/credits";
 import { authLog, CAMPAIGN_COOKIE, changePassword, checkLogin, createSession, REF_COOKIE, registerMember, revokeSession, tagCampaign } from "@/server/auth";
 import { checkIn, claimMission, redeemItem, spinWheel } from "@/server/activities";
 import { cancelDeposit, claimReward, confirmDeposit, createDeposit, redeemVoucher, requestWithdrawal, setBankAccount, attachSlip } from "@/server/finance";
@@ -350,16 +350,30 @@ export async function depositStatusAction(depositId: number): Promise<Result<{ s
   return status ? { ok: true, data: { status } } : no("ไม่พบรายการฝาก");
 }
 
-export async function withdrawAction(input: { amount: number | string }): Promise<Result> {
+/**
+ * A withdrawal, asked for in credits, as members hold and see them: a whole number or one decimal (0.1 credit is the
+ * cent a bank transfer carries). Named apart from the dollar-reading action it replaced, so a page left open from
+ * before can never send dollars to be read as credits.
+ */
+/**
+ * Withdraw everything in the main wallet: the server works the amount out as the request is made (the screen's figure
+ * is a preview), within the limits; the rest of a bigger balance waits for the next withdrawal.
+ */
+export async function withdrawAllAction(): Promise<Result<{ amount: number; capped: "max" | "day" | null }>> {
   const userId = await member();
   if (!userId) return signInFirst;
   const limit = await limitShared(`withdraw:${userId}`, 6, 10 * 60_000);
   if (!limit.ok) return no("ส่งคำขอถี่เกินไป ลองใหม่ในอีก {n} นาที", { n: minutes(limit.retryAfterMs) });
   const client = await clientInfo();
-  const cents = centsOfDollarText(String(input?.amount ?? ""));
-  const r = await requestWithdrawal(userId, cents === null ? -1 : unitsOfCents(cents), client.ip);
+  const r = await requestWithdrawal(userId, client.ip);
   if (!r.ok) return r;
-  return { ok: true, message: "ส่งคำขอถอน ${amount} แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ", vars: { amount: ((cents ?? 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 }) }, member: await fresh(userId) };
+  return {
+    ok: true,
+    message: r.capped ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ยอดที่เหลือถอนได้ครั้งถัดไป" : "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ",
+    vars: { credits: formatCredits(r.amount), amount: (centsOfUnits(r.amount) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
+    data: { amount: r.amount, capped: r.capped },
+    member: await fresh(userId),
+  };
 }
 
 export async function claimAction(from: "cashback" | "affiliate"): Promise<Result> {

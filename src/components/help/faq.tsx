@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gamepad2, Gift, History, KeyRound, Send, Sparkles, UserPlus, type LucideIcon } from "lucide-react";
-import { CREDITS_PER_DOLLAR } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, formatDollars } from "@/lib/credits";
 import type { ReactNode } from "react";
 import type { GameIconName } from "@/components/game-icon";
 import { useI18n } from "@/i18n/client";
@@ -185,9 +185,20 @@ export function useHelpItems(): HelpItem[] {
   items.push(
     item("withdraw-how", "withdraw", "ถอนเงินยังไง ได้เงินเมื่อไร", () => ({
       blocks: [
-        { kind: "p", node: say("กดถอนที่หน้าฝาก-ถอน ใส่ยอดแล้วยืนยัน เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น และแจ้งให้ทราบทันทีเมื่อโอนแล้ว") },
+        { kind: "p", node: say("กด “ถอนทั้งหมด” ที่หน้าฝาก-ถอน ระบบถอนเครดิตทั้งหมดในกระเป๋าหลัก เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น และแจ้งให้ทราบทันทีเมื่อโอนแล้ว ถ้ามีเครดิตใน Pussy888 หรือ 918Kiss โยกกลับกระเป๋าหลักก่อน") },
         ...(wallet
-          ? [{ kind: "p" as const, node: say("ถอนได้ครั้งละ {min} ถึง {max} วันละ {n} ครั้ง", { min: baht(wallet.withdrawMin), max: baht(wallet.withdrawMax), n: wallet.withdrawPerDay }) }]
+          ? [
+              {
+                kind: "p" as const,
+                node: say("ขั้นต่ำ {min} ({minUsd}) สูงสุดครั้งละ {max} ({maxUsd}) ยอดที่เกินถอนได้ครั้งถัดไป วันละ {n} ครั้ง", {
+                  min: baht(wallet.withdrawMin),
+                  max: baht(wallet.withdrawMax),
+                  minUsd: formatDollars(wallet.withdrawMin),
+                  maxUsd: formatDollars(wallet.withdrawMax),
+                  n: wallet.withdrawPerDay,
+                }),
+              },
+            ]
           : []),
       ],
       actions: member ? [{ label: t("ไปถอนเงิน"), Icon: ArrowUpFromLine, href: href("/wallet#withdraw") }] : [],

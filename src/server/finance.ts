@@ -1,8 +1,8 @@
 import "server-only";
-import { centsOfUnits, isWholeCents } from "@/lib/credits";
+import { centsOfUnits, isWholeCents, withdrawAll } from "@/lib/credits";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen, type BirthdayProblem } from "@/lib/promo-rules";
 import { randomInt } from "node:crypto";
-import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, touchMember, tx } from "@/server/db";
+import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, touchMember, tx, withLock } from "@/server/db";
 import { normalizeAccount } from "@/server/rules/blocklist";
 import { BLOCKED_MESSAGE, isBlocked, memberBlocked } from "@/server/blocklist";
 import { BANKS, memberBanks } from "@/server/rules/banks";
@@ -14,7 +14,8 @@ import { InsufficientFundsError, move } from "@/server/wallet";
 import { giveCredit, guarded, type Guard } from "@/server/credit-guard";
 import { levelOf, withdrawnSince } from "@/server/levels";
 import { numberRequest } from "@/server/request-refs";
-import { syncMemberDays } from "@/server/transfer-games";
+import { balancesOf, inFlight, moveLock, syncMemberDays } from "@/server/transfer-games";
+import { PRODUCT_NAME, transferReady } from "@/server/transfer-api";
 import { isComeback } from "@/lib/comeback";
 
 /**
@@ -285,12 +286,36 @@ export async function cancelDeposit(userId: number, depositId: number): Promise<
 
 /* ---------- withdrawals ---------- */
 
-export async function requestWithdrawal(userId: number, amount: number, ip: string | null, now = Date.now()): Promise<{ ok: true; id: number } | Fail> {
-  const { wallet: w, activities } = await getSettings();
-  if (!isWholeCents(amount) || amount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
-  if (amount < w.withdrawMin) return fail("ถอนขั้นต่ำ ${amount}", { amount: usd(w.withdrawMin) });
-  if (amount > w.withdrawMax) return fail("ถอนได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(w.withdrawMax) });
+/** A withdrawal of everything, made: its request, what it took, and the limit that held part of it back (none: all of it). */
+export type WithdrawalMade = { ok: true; id: number; amount: number; capped: "max" | "day" | null };
 
+/**
+ * Why Pussy888 or 918Kiss keep a withdrawal back, or null: a move into one not finished, a game that does not answer,
+ * or credit in them (it cannot be withdrawn from there; the member moves it back to the main wallet first). A game
+ * this site has no API for is left out: its credit can be neither read nor moved from here.
+ */
+async function gamesHolding(userId: number): Promise<Fail | null> {
+  if (!(await hasTransferAccount(userId))) return null;
+  const [games, flying] = await Promise.all([balancesOf(userId), inFlight(userId)]);
+  if (flying > 0) return fail("มีรายการโยกเครดิตเข้าเกมที่ยังไม่เสร็จ รอให้เสร็จก่อนแล้วค่อยถอน");
+  const silent = games.find((g) => !g.ok && transferReady(g.product));
+  if (silent) return fail("ตรวจเครดิตใน {game} ไม่ได้ในตอนนี้ ลองใหม่อีกสักครู่", { game: PRODUCT_NAME[silent.product] });
+  const holding = games.flatMap((g) => (g.ok && g.balance > 0 ? [g] : []));
+  if (holding.length === 0) return null;
+  return fail("มีเครดิตค้างอยู่ใน {games} รวม {credits} เครดิต โยกกลับกระเป๋าหลักก่อนถอน", {
+    games: holding.map((g) => PRODUCT_NAME[g.product]).join(" / "),
+    credits: baht(holding.reduce((sum, g) => sum + g.balance, 0)),
+  });
+}
+
+/**
+ * A member withdraws everything in their main wallet, down to the cent (less than 0.1 credit stays), at most the
+ * maximum per withdrawal and what is left of their VIP level's day; the rest of a bigger balance waits for the next
+ * withdrawal. Nothing is withdrawn while credit sits in Pussy888 or 918Kiss: the games are read under the transfer
+ * lock, so no move into a game slips in before the money is taken, and the amount under the member's row lock.
+ */
+export async function requestWithdrawal(userId: number, ip: string | null, now = Date.now()): Promise<WithdrawalMade | Fail> {
+  const { wallet: w, activities } = await getSettings();
   type User = { status: string; balance: number; turnover_required: number; bank_code: string | null; bank_account: string | null; bank_name: string | null; phone: string | null; name: string };
   const read = () =>
     q1<User>("SELECT status, balance, turnover_required, bank_code, bank_account, bank_name, phone, name FROM users WHERE id = ? AND role = 'member'", userId);
@@ -312,48 +337,51 @@ export async function requestWithdrawal(userId: number, amount: number, ip: stri
   // The member's VIP level may cap what goes out per day (0 = no cap beyond the wallet settings).
   const level = await levelOf(userId, activities.levels);
   const cap = level && level.tier.withdrawDaily > 0 ? level : null;
-  const capFail = (left: number) =>
-    fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(left) });
+  const today = async () =>
+    Number((await q1<{ n: number }>("SELECT COUNT(*) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, dayStartMs(dayKey(now))))?.n ?? 0);
+  const perDay = () => fail("ถอนได้วันละ {n} ครั้ง", { n: w.withdrawPerDay });
+  if ((await today()) >= w.withdrawPerDay) return perDay();
 
-  /** Inside the transaction that takes the money: the checks that a race could change. */
-  const record = async (): Promise<number> => {
+  /** Inside the transaction that takes the money: everything in the wallet now, and the checks a race could change. */
+  const record = async (): Promise<WithdrawalMade> => {
     const u = (await q1<User>("SELECT status, balance, turnover_required, bank_code, bank_account, bank_name, phone, name FROM users WHERE id = ? FOR UPDATE", userId))!;
     if (u.status !== "active" || !u.bank_code || !u.bank_account || !u.bank_name) throw new Refusal(fail("บัญชีของคุณใช้งานไม่ได้ในตอนนี้ กรุณาติดต่อแอดมิน"));
-    const today = Number(
-      (await q1<{ n: number }>("SELECT COUNT(*) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, dayStartMs(dayKey(now))))?.n ?? 0,
-    );
-    if (today >= w.withdrawPerDay) throw new Refusal(fail("ถอนได้วันละ {n} ครั้ง", { n: w.withdrawPerDay }));
+    if ((await today()) >= w.withdrawPerDay) throw new Refusal(perDay());
     // Under the member's row lock: two requests at once cannot both fit in the level's daily limit.
-    if (cap) {
-      const left = cap.tier.withdrawDaily - (await withdrawnSince(userId, dayStartMs(dayKey(now))));
-      if (amount > left) throw new Refusal(capFail(Math.max(0, left)));
+    const left = cap ? cap.tier.withdrawDaily - (await withdrawnSince(userId, dayStartMs(dayKey(now)))) : null;
+    const take = withdrawAll(Number(u.balance), { min: w.withdrawMin, max: w.withdrawMax, left });
+    if (!take.ok) {
+      throw new Refusal(
+        take.short === "day"
+          ? fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(Math.max(0, left ?? 0)) })
+          : fail("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", { credits: baht(w.withdrawMin), amount: usd(w.withdrawMin) }),
+      );
     }
     const id = (
-      await run("INSERT INTO withdrawals (user_id, amount, bank_code, bank_account, bank_name, created_at) VALUES (?, ?, ?, ?, ?, ?)", userId, amount, u.bank_code, u.bank_account, u.bank_name, now)
+      await run("INSERT INTO withdrawals (user_id, amount, bank_code, bank_account, bank_name, created_at) VALUES (?, ?, ?, ?, ?, ?)", userId, take.units, u.bank_code, u.bank_account, u.bank_name, now)
     ).lastId;
     const ref = await numberRequest("WD", id, now);
-    await move(userId, "balance", -amount, "withdraw", { ref, note: "ถอนเงิน", now });
-    return id;
+    await move(userId, "balance", -take.units, "withdraw", { ref, note: "ถอนเงิน", now });
+    return { ok: true, id, amount: take.units, capped: take.capped };
   };
 
-  const today = Number(
-    (await q1<{ n: number }>("SELECT COUNT(*) AS n FROM withdrawals WHERE user_id = ? AND created_at >= ? AND status <> 'rejected'", userId, dayStartMs(dayKey(now))))?.n ?? 0,
+  // The games first: credit there is the member's too, so an empty main wallet is then no reason to say "not enough".
+  const outcome = await withLock(
+    moveLock(userId),
+    async (): Promise<WithdrawalMade | Fail> => {
+      const held = await gamesHolding(userId);
+      if (held) return held;
+      try {
+        return await tx(record);
+      } catch (error) {
+        if (error instanceof Refusal) return error.result;
+        if (error instanceof InsufficientFundsError) return fail("ยอดเงินไม่พอ");
+        throw error;
+      }
+    },
+    10,
   );
-  if (today >= w.withdrawPerDay) return fail("ถอนได้วันละ {n} ครั้ง", { n: w.withdrawPerDay });
-
-  if (cap) {
-    const left = cap.tier.withdrawDaily - (await withdrawnSince(userId, dayStartMs(dayKey(now))));
-    if (amount > left) return capFail(Math.max(0, left));
-  }
-
-  if (Number(user.balance) < amount) return fail("ยอดเงินไม่พอ");
-  try {
-    return { ok: true, id: await tx(record) };
-  } catch (error) {
-    if (error instanceof Refusal) return error.result;
-    if (error instanceof InsufficientFundsError) return fail("ยอดเงินไม่พอ");
-    throw error;
-  }
+  return outcome.ran ? outcome.value : fail("มีรายการโยกเครดิตกำลังทำอยู่ ลองใหม่อีกสักครู่");
 }
 
 class Refusal extends Error {
