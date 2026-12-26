@@ -3,7 +3,7 @@ import { centsOfUnits, isWholeCents } from "@/lib/credits";
 import { uuidv7 } from "@/lib/uuid";
 import { q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
 import { numberRequest } from "@/server/request-refs";
-import { fail, promotionProblem, type Fail } from "@/server/finance";
+import { depositHoldFail, fail, promotionProblem, type Fail } from "@/server/finance";
 import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { gatewayById, gatewaysForMember, type Gateway } from "@/server/payments/gateways";
 import { memberChannels, siteAccountOf } from "@/server/payments/channels";
@@ -259,6 +259,9 @@ export async function createGatewayDeposit(
       open = undefined;
     }
     if (open) return resume(userId, open, payer, returnUrl, now);
+    // A bonus's turnover still owed under the credit guard's condition: no new deposit (finance.ts depositHoldFail).
+    const hold = await depositHoldFail(userId);
+    if (hold) return hold;
 
     const found = await gatewayFor(phone);
     if (!found) return fail("ตอนนี้ยังฝากเงินไม่ได้ กรุณาติดต่อแอดมิน");

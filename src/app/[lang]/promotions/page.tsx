@@ -43,6 +43,7 @@ export default async function PromotionsPage() {
       p.bonusPercent > 0 && p.maxBonus > 0 ? t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus) }) : null,
       p.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit) }) : null,
       p.bonusPercent > 0 && p.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: p.turnoverX }) : null,
+      p.bonusPercent > 0 && p.withdrawCapX > 0 ? t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX }) : null,
       p.oncePerUser ? t("รับได้ครั้งเดียวต่อบัญชี") : null,
     ].filter((x): x is string => x !== null);
 
@@ -81,7 +82,7 @@ export default async function PromotionsPage() {
                 ))}
               </ul>
             ) : null}
-            {p.bonusPercent > 0 && p.turnoverX > 0 ? <Example p={p} t={t} /> : null}
+            {p.bonusPercent > 0 && (p.turnoverX > 0 || p.withdrawCapX > 0) ? <Example p={p} t={t} /> : null}
             {p.details ? (
               <details className="mt-3 rounded-2xl bg-velvet-950 px-3 py-2 text-sm text-mist">
                 <summary className="min-h-9 cursor-pointer py-1 font-medium text-cream">{t("เงื่อนไขโปรโมชั่น")}</summary>
@@ -101,7 +102,8 @@ export default async function PromotionsPage() {
 
 /**
  * What the promotion gives on a round deposit and the play it asks before withdrawing, worked out the way
- * the back office pays it: bonus = deposit × % (up to the cap), play needed = (deposit + bonus) × turnover.
+ * the back office pays it: bonus = deposit × % (up to the cap), play needed = (deposit + bonus) × turnover, and
+ * the most that can be withdrawn = deposit × the withdrawal cap.
  */
 function Example({ p, t }: { p: Promotion; t: (key: string, vars?: Record<string, string | number>) => string }) {
   const deposit = Math.max(p.minDeposit, 1_000_00);
@@ -111,12 +113,15 @@ function Example({ p, t }: { p: Promotion; t: (key: string, vars?: Record<string
   return (
     <p className="mt-3 rounded-2xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist text-pretty">
       <span className="font-semibold text-gold-300">{t("ตัวอย่าง")}</span>{" "}
-      {t("ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต ต้องมียอดเล่นรวม {play} เครดิต ก่อนถอน (ยอดฝาก+โบนัส × {x})", {
-        deposit: baht(deposit),
-        bonus: baht(bonus),
-        play: baht(play),
-        x: p.turnoverX,
-      })}
+      {p.turnoverX > 0
+        ? t("ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต ต้องมียอดเล่นรวม {play} เครดิต ก่อนถอน (ยอดฝาก+โบนัส × {x})", {
+            deposit: baht(deposit),
+            bonus: baht(bonus),
+            play: baht(play),
+            x: p.turnoverX,
+          })
+        : t("ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต", { deposit: baht(deposit), bonus: baht(bonus) })}
+      {p.withdrawCapX > 0 ? ` ${t("ถอนได้สูงสุด {max} เครดิต (ยอดฝาก × {x})", { max: baht(deposit * p.withdrawCapX), x: p.withdrawCapX })}` : null}
     </p>
   );
 }

@@ -32,6 +32,9 @@ export interface RewardSettings {
   cashbackBp: number;
   aff1Bp: number;
   aff2Bp: number;
+  /** withdrawal caps (อั้นถอน, server/rules/credit-guard): claimed cashback / referral earnings times this; 0 for none */
+  cashbackCapX: number;
+  affiliateCapX: number;
 }
 
 export interface SiteSettings {
@@ -62,7 +65,7 @@ const DEFAULTS = {
     slipRequired: true,
     depositWindowMin: 15,
   } as WalletSettings,
-  rewards: { cashbackBp: 500, aff1Bp: 80, aff2Bp: 20 } as RewardSettings,
+  rewards: { cashbackBp: 500, aff1Bp: 80, aff2Bp: 20, cashbackCapX: 0, affiliateCapX: 0 } as RewardSettings,
   site: {
     demoMode: false,
     otpRequired: false,

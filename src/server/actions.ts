@@ -354,7 +354,7 @@ export async function depositStatusAction(depositId: number): Promise<Result<{ s
  * Withdraw everything in the main wallet: the server works the amount out as the request is made (the screen's figure
  * is a preview), within the limits; the rest of a bigger balance waits for the next withdrawal.
  */
-export async function withdrawAllAction(): Promise<Result<{ amount: number; capped: "max" | "day" | null }>> {
+export async function withdrawAllAction(): Promise<Result<{ amount: number; capped: "max" | "day" | null; cut: number }>> {
   const userId = await member();
   if (!userId) return signInFirst;
   const limit = await limitShared(`withdraw:${userId}`, 6, 10 * 60_000);
@@ -362,11 +362,17 @@ export async function withdrawAllAction(): Promise<Result<{ amount: number; capp
   const client = await clientInfo();
   const r = await requestWithdrawal(userId, client.ip);
   if (!r.ok) return r;
+  const message =
+    r.cut > 0
+      ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต"
+      : r.capped
+        ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ยอดที่เหลือถอนได้ครั้งถัดไป"
+        : "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ";
   return {
     ok: true,
-    message: r.capped ? "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ยอดที่เหลือถอนได้ครั้งถัดไป" : "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว รอเจ้าหน้าที่โอนเข้าบัญชีของคุณ",
-    vars: { credits: formatCredits(r.amount), amount: (centsOfUnits(r.amount) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
-    data: { amount: r.amount, capped: r.capped },
+    message,
+    vars: { credits: formatCredits(r.amount), amount: (centsOfUnits(r.amount) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), cut: formatCredits(r.cut) },
+    data: { amount: r.amount, capped: r.capped, cut: r.cut },
     member: await fresh(userId),
   };
 }
@@ -377,12 +383,17 @@ export async function claimAction(from: "cashback" | "affiliate"): Promise<Resul
   if (from !== "cashback" && from !== "affiliate") return no("ไม่พบรายการนี้");
   const r = await claimReward(userId, from);
   if (!r.ok) return r;
-  return {
-    ok: true,
-    message: from === "cashback" ? "รับยอดเงินคืน {amount} เครดิต เป็นเครดิตแล้ว" : "รับค่าแนะนำ {amount} เครดิต เป็นเครดิตแล้ว",
-    vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) },
-    member: await fresh(userId),
-  };
+  const credits = (units: number) => (units / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  // With a withdrawal cap, the member is told at once what the most they can withdraw now is.
+  const message =
+    from === "cashback"
+      ? r.cap !== null
+        ? "รับยอดเงินคืน {amount} เครดิต เป็นเครดิตแล้ว ถอนได้สูงสุด {max} เครดิต"
+        : "รับยอดเงินคืน {amount} เครดิต เป็นเครดิตแล้ว"
+      : r.cap !== null
+        ? "รับค่าแนะนำ {amount} เครดิต เป็นเครดิตแล้ว ถอนได้สูงสุด {max} เครดิต"
+        : "รับค่าแนะนำ {amount} เครดิต เป็นเครดิตแล้ว";
+  return { ok: true, message, vars: { amount: credits(r.amount), max: r.cap !== null ? credits(r.cap) : "" }, member: await fresh(userId) };
 }
 
 /**
@@ -411,7 +422,13 @@ export async function voucherAction(code: string): Promise<Result> {
   if (!limit.ok) return no("กรอกคูปองบ่อยเกินไป ลองใหม่ในอีก {n} นาที", { n: minutes(limit.retryAfterMs) });
   const r = await redeemVoucher(userId, String(code ?? "").slice(0, 30));
   if (!r.ok) return r;
-  return { ok: true, message: "ใช้คูปองแล้ว รับเครดิต {amount} เครดิต", vars: { amount: (r.amount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) }, member: await fresh(userId) };
+  const credits = (units: number) => (units / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return {
+    ok: true,
+    message: r.cap !== null ? "ใช้คูปองแล้ว รับเครดิต {amount} เครดิต ถอนได้สูงสุด {max} เครดิต" : "ใช้คูปองแล้ว รับเครดิต {amount} เครดิต",
+    vars: { amount: credits(r.amount), max: r.cap !== null ? credits(r.cap) : "" },
+    member: await fresh(userId),
+  };
 }
 
 /** A page of one of the member's histories (the wallet page's #history); the query is kept to lib/history's lists. */

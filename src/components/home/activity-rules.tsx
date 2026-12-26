@@ -624,6 +624,7 @@ function VipRules({ site }: { site: SiteInfo }) {
               : null,
             maxCashback > 0 ? t("คืนยอดเสียทุกสัปดาห์ นับวันจันทร์ถึงวันอาทิตย์ สัปดาห์ไหนเล่นเสีย รับคืนตาม % ของระดับคุณ") : null,
             maxCashback > 0 ? rich("ยอดคืนเข้ากระเป๋าคืนยอดเสียหลังจบสัปดาห์ กด {button} ที่หน้าฝาก-ถอน", { button: control(t("รับเป็นเครดิต")) }) : null,
+            maxCashback > 0 && site.rewards.cashbackCapX > 0 ? rich("ยอดคืนที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ", { x: strong(site.rewards.cashbackCapX) }) : null,
           ]}
         />
       </Block>
@@ -675,6 +676,7 @@ function ReferralRules({ site }: { site: SiteInfo }) {
             aff2Bp > 0 ? rich("ได้เพิ่ม {pct} จากยอดเล่นของเพื่อนที่เพื่อนคุณชวนมาอีกทอด", { pct: strong(percent(aff2Bp)) }) : null,
             t("ค่าคอมของแต่ละวัน เข้ากระเป๋าค่าแนะนำในวันถัดไป"),
             rich("กด {button} ที่หน้าฝาก-ถอน เพื่อรับค่าคอมเป็นเครดิต ขั้นต่ำ 1 เครดิต", { button: control(t("รับเป็นเครดิต")) }),
+            site.rewards.affiliateCapX > 0 ? rich("ค่าคอมที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ", { x: strong(site.rewards.affiliateCapX) }) : null,
             t("เพื่อนกดลิงก์แล้วสมัครภายใน 30 วัน ก็ยังนับเป็นเพื่อนที่คุณชวน"),
           ]}
         />

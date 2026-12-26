@@ -95,6 +95,8 @@ export interface Promotion {
   birthday: BirthdayScope | null;
   /** the deposit that makes this many days in a row (0: not a streak promotion) */
   streakDays: number;
+  /** withdrawals capped at the deposit times this while the bonus's condition lasts (0: no cap) */
+  withdrawCapX: number;
   /** picture reference (src/lib/media-ref), or null */
   image: string | null;
 }
@@ -121,6 +123,8 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
       window_to?: number | null;
       birthday?: string | null;
       streak_days?: number;
+      /** the back office's migration 42 */
+      withdraw_cap_x?: number;
       i18n: string | null;
       image: string | null;
     }>(
@@ -142,6 +146,7 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
         hours: timeWindow(r.window_from === null || r.window_from === undefined ? null : Number(r.window_from), r.window_to === null || r.window_to === undefined ? null : Number(r.window_to)),
         birthday: isBirthdayScope(r.birthday) ? r.birthday : null,
         streakDays: Number(r.streak_days ?? 0),
+        withdrawCapX: Number(r.withdraw_cap_x ?? 0),
         image: isImageRef(r.image) ? r.image : null,
       };
     });

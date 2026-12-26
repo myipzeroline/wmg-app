@@ -1,5 +1,5 @@
 import "server-only";
-import { q, tolerateMissingTable } from "@/server/db";
+import { q, tolerateMissingColumn, tolerateMissingTable } from "@/server/db";
 import { HISTORY_PAGE_SIZE, type HistoryItem, type HistoryPage, type HistoryQuery, type HistoryStatus } from "@/lib/history";
 import { isTransferGameId } from "@/lib/transfer-games";
 
@@ -54,6 +54,7 @@ const empty = (item: Partial<HistoryItem> & Pick<HistoryItem, "id" | "at" | "kin
   bank: null,
   byStaff: false,
   held: false,
+  cut: 0,
   doneAt: null,
   ...item,
   ...noteOf(item.note),
@@ -130,6 +131,12 @@ async function withdrawals(userId: number, query: HistoryQuery, since: number, o
     ),
     q<{ n: number }>(`SELECT COUNT(*) AS n FROM withdrawals ${where}`, ...params),
   ]);
+  // Credit cut above a withdrawal cap with these withdrawals (the back office's migration 42; none before it).
+  const ids = rows.map((w) => w.id);
+  const cuts = ids.length
+    ? await tolerateMissingColumn(() => q<{ id: number; cap_cut: number }>("SELECT id, cap_cut FROM withdrawals WHERE id IN (?) AND cap_cut > 0", ids), [])
+    : [];
+  const cutOf = new Map(cuts.map((c) => [Number(c.id), Number(c.cap_cut)]));
   return pageOf(
     query,
     Number(count?.n ?? 0),
@@ -144,6 +151,7 @@ async function withdrawals(userId: number, query: HistoryQuery, since: number, o
         status: state,
         ref: w.ref,
         bank: w.bank_code ? { code: w.bank_code, last: digits.slice(-4) } : null,
+        cut: cutOf.get(Number(w.id)) ?? 0,
         note: state === "failed" ? w.note : null,
         doneAt: w.reviewed_at === null ? null : Number(w.reviewed_at),
       });

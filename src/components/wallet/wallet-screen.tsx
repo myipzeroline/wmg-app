@@ -385,10 +385,17 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
   const [amount, setAmount] = useState("");
   // Rendered only in the browser (after the member loads), so the address can choose the promotion: /wallet?promo=3#deposit
   const [{ now, wanted }] = useState(() => ({ now: Date.now(), wanted: Number(new URLSearchParams(window.location.search).get("promo")) }));
+  // The credit guard (server/credit-guard): a bonus's turnover owed under its condition stops a new deposit, and credit
+  // at or above its line takes no promotion. The server judges both again (with Pussy888's and 918Kiss's credit).
+  const guard = member.guard;
+  const turnoverHold = !!guard?.condition && member.turnoverRequired > 0;
+  const credit = totalBalance(member) + member.transfer.inFlight;
+  const overLine = guard?.promoLine !== null && guard?.promoLine !== undefined && credit >= guard.promoLine;
+  const creditsText = (units: number) => (units / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
   // The promotions this member can take now, as the server judges them: coming back after a while, the hour
   // (happy hour), their birthday, a deposit streak (lib/comeback, lib/promo-rules)
   const why = (p: Promotion) => promoBlock(p, member, now);
-  const bonusPromos = promotions.filter((p) => p.bonusPercent > 0 && why(p) === null);
+  const bonusPromos = overLine ? [] : promotions.filter((p) => p.bonusPercent > 0 && why(p) === null);
   const wantedPromo = promotions.find((p) => p.id === wanted && p.bonusPercent > 0 && !bonusPromos.includes(p));
   const notYours = wantedPromo ? why(wantedPromo) : null;
   // What the member could take soon: a happy hour later today, a streak under way, a birthday to enter
@@ -399,7 +406,19 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
   const method: Method = options.gateway && (picked === "gateway" || !options.bank) ? "gateway" : "bank";
   const pending = member.pendingDeposit;
   const wallet = site?.wallet;
-  const promoPicker = (
+  const promoPicker = overLine ? (
+    promotions.some((p) => p.bonusPercent > 0) ? (
+      <p className="flex items-start gap-2 rounded-xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist">
+        <LockKeyhole className="mt-0.5 size-4 shrink-0 text-gold-400" aria-hidden />
+        <span className="text-pretty">
+          {t("รับโปรได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต (ตอนนี้ {credit} เครดิต) ฝากแบบไม่รับโปรได้ตามปกติ", {
+            line: creditsText(guard!.promoLine!),
+            credit: creditsText(credit),
+          })}
+        </span>
+      </p>
+    ) : null
+  ) : (
     <>
       {notYours && wantedPromo ? (
         <p className="rounded-xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist">{t(notYours.message, { title: wantedPromo.title, ...notYours.vars })}</p>
@@ -437,6 +456,22 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
       <Panel>
         {pending.method === "gateway" ? <PendingQr deposit={pending} busy={busy} run={run} /> : <PendingDeposit deposit={pending} payer={member.bank} busy={busy} run={run} />}
         <PushNudge className="mt-4" />
+      </Panel>
+    );
+  }
+
+  if (turnoverHold) {
+    return (
+      <Panel>
+        <p role="status" className="flex items-start gap-2 rounded-2xl border border-gold-700/60 bg-velvet-950 p-3 text-sm leading-snug text-mist">
+          <LockKeyhole className="mt-0.5 size-4 shrink-0 text-gold-400" aria-hidden />
+          <span className="text-pretty">
+            {t("ยังมียอดเทิร์นจากโบนัสเหลืออีก {amount} เครดิต ฝากเพิ่มได้เมื่อเล่นครบ หรือเมื่อเครดิตเหลือน้อยกว่า {line} เครดิต", {
+              amount: creditsText(member.turnoverRequired),
+              line: creditsText(guard!.line),
+            })}
+          </span>
+        </p>
       </Panel>
     );
   }
@@ -651,6 +686,7 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
               {p.maxBonus > 0 ? ` · ${t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus, 0) })}` : ""}
               {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit, 0) })}` : ""}
               {p.turnoverX > 0 ? ` · ${t("ทำยอดเล่น {x} เท่าก่อนถอน", { x: p.turnoverX })}` : ""}
+              {p.withdrawCapX > 0 ? ` · ${t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX })}` : ""}
             </span>
           </span>
         </label>
@@ -1232,10 +1268,13 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
   const [round, setRound] = useState(0);
   const credit = useGameCredit(member, round, active);
   const wallet = site?.wallet;
-  // What the member holds right now (the server has the last word).
+  // What the member holds right now (the server has the last word). Under a withdrawal cap (อั้นถอน), what is above
+  // what may still be withdrawn is cut as they withdraw: the card says so, and asks before it happens.
   const available = totalBalance(member);
-  const take = wallet ? withdrawAll(available, { min: wallet.withdrawMin, max: wallet.withdrawMax }) : null;
-  const dust = available - withdrawableUnits(available);
+  const capLeft = member.guard?.cap?.left ?? null;
+  const cut = capLeft !== null ? Math.max(0, available - capLeft) : 0;
+  const take = wallet ? withdrawAll(available - cut, { min: wallet.withdrawMin, max: wallet.withdrawMax }) : null;
+  const dust = available - cut - withdrawableUnits(available - cut);
   const timesLeft = wallet ? Math.max(0, wallet.withdrawPerDay - member.withdrawalsToday) : 1;
   const inCredits = (u: number) => ({ credits: formatCredits(u), amount: usd(u) });
   const inGames = member.transfer.inFlight > 0 || credit.games.some((g) => g.ok && g.balance > 0);
@@ -1251,6 +1290,8 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (held) return;
+    // Credit cut is gone for good: the member says yes first.
+    if (cut > 0 && take?.ok && !window.confirm(t("ถอน {n} เครดิต และตัดยอดที่เกินอั้นถอน {cut} เครดิตทิ้ง ยืนยันหรือไม่", { n: formatCredits(take.units), cut: formatCredits(cut) }))) return;
     let sent = false;
     void run(
       "withdraw",
@@ -1262,9 +1303,12 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
         tone: "info",
         title: t("ส่งคำขอถอนแล้ว"),
         amount: t("{n} เครดิต", { n: formatCredits(ok.data.amount) }),
-        message: ok.data.capped
-          ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป", { amount: formatDollars(ok.data.amount) })
-          : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ", { amount: formatDollars(ok.data.amount) }),
+        message:
+          ok.data.cut > 0
+            ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว", { amount: formatDollars(ok.data.amount), cut: formatCredits(ok.data.cut) })
+            : ok.data.capped
+              ? t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป", { amount: formatDollars(ok.data.amount) })
+              : t("รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ระบบจะแจ้งทันทีเมื่อโอนเสร็จ", { amount: formatDollars(ok.data.amount) }),
       }),
     ).finally(() => {
       // Refused: the games may be why, so they are read again (a withdrawal made changes the balance, which reads them anyway).
@@ -1306,6 +1350,13 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
               </ul>
             </>
           ) : null}
+        </div>
+      ) : null}
+      {member.guard?.cap ? (
+        // The withdrawal cap of the condition the member is under, and what a withdrawal now would cut.
+        <div role="status" className="mb-3 rounded-2xl border border-gold-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist">
+          <p className="text-pretty">{t("อั้นถอน: ถอนได้สูงสุดอีก {credits} เครดิต จากโบนัสที่รับ", { credits: formatCredits(member.guard.cap.left) })}</p>
+          {cut > 0 ? <p className="mt-1 text-coral text-pretty">{t("ยอดที่เกิน {credits} เครดิตจะถูกตัดทิ้งเมื่อกดถอน", { credits: formatCredits(cut) })}</p> : null}
         </div>
       ) : null}
       {member.bank ? (

@@ -12,7 +12,8 @@ import { pointsOf } from "@/server/points";
 import { levelOf } from "@/server/levels";
 import { depositOptions, gatewayLogoOf, type DepositOptions } from "@/server/gateway-deposits";
 import { memberNumbersQuery } from "@/server/member-numbers";
-import { guardState, readGuard } from "@/server/rules/credit-guard";
+import { guardState, readGuard, sourceOn } from "@/server/rules/credit-guard";
+import { withdrawalCap } from "@/server/finance";
 import { noteOf } from "@/server/history";
 
 /** What the member's screens show, in satang unless named otherwise. Sent to the browser as JSON. */
@@ -94,6 +95,10 @@ export interface MemberState {
     condition: { source: string; note: string | null; noteVars?: Record<string, string>; since: number | null } | null;
     held: number;
     heldTurnover: number;
+    /** the withdrawal cap (อั้นถอน) of the condition the member is under: the cap and what may still be withdrawn (stored units) */
+    cap: { total: number; left: number } | null;
+    /** the line a member's credit must be under to take a deposit promotion (the guard and its promotion source on); null: none */
+    promoLine: number | null;
   };
 }
 
@@ -108,8 +113,10 @@ async function guardOf(userId: number, balance: number, turnover: number, inFlig
       ),
     undefined,
   );
-  if (!row) return { line: g.threshold, condition: null, held: 0, heldTurnover: 0 };
+  const promoLine = sourceOn(g, "promotion") ? g.threshold : null;
+  if (!row) return { line: g.threshold, condition: null, held: 0, heldTurnover: 0, cap: null, promoLine };
   const state = guardState(g, { source: row.condition_source, credit: balance + inFlight, turnover });
+  const capped = state.bound && row.condition_source ? await withdrawalCap(userId, g, balance + inFlight) : null;
   return {
     line: g.threshold,
     condition:
@@ -118,6 +125,8 @@ async function guardOf(userId: number, balance: number, turnover: number, inFlig
         : null,
     held: Number(row.held_balance),
     heldTurnover: Number(row.held_turnover),
+    cap: capped ? { total: capped.cap, left: capped.room } : null,
+    promoLine,
   };
 }
 

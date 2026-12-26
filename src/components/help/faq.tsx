@@ -334,6 +334,7 @@ export function useHelpItems(): HelpItem[] {
                   ? say("ทุกสัปดาห์ (จันทร์ถึงอาทิตย์) คืนยอดเสียสุทธิตามระดับ VIP สูงสุด {pct}% กด “รับเป็นเครดิต” ได้ที่หน้าฝาก-ถอน", { pct: pct(cashback) })
                   : say("ทุกสัปดาห์ (จันทร์ถึงอาทิตย์) คืนยอดเสียสุทธิ {pct}% กด “รับเป็นเครดิต” ได้ที่หน้าฝาก-ถอน", { pct: pct(cashback) }),
             },
+            ...(site.rewards.cashbackCapX > 0 ? [{ kind: "p" as const, node: say("ยอดคืนที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ", { x: site.rewards.cashbackCapX }) }] : []),
           ],
           actions: member ? [{ label: t("ไปที่รางวัลของฉัน"), Icon: Gift, href: href("/wallet#rewards") }] : [],
         })),
@@ -346,6 +347,7 @@ export function useHelpItems(): HelpItem[] {
           blocks: [
             { kind: "p", node: say("ได้ค่าคอม {rate}% ของทุกยอดเล่นของเพื่อนที่สมัครผ่านลิงก์หรือรหัสผู้แนะนำของคุณ เพื่อนเล่นได้หรือเสียก็ได้ค่าคอม ชวนได้ไม่จำกัด", { rate: pct(site.rewards.aff1Bp) }) },
             ...(site.rewards.aff2Bp > 0 ? [{ kind: "p" as const, node: say("เพื่อนที่เพื่อนของคุณชวนมา ได้อีก {rate}%", { rate: pct(site.rewards.aff2Bp) }) }] : []),
+            ...(site.rewards.affiliateCapX > 0 ? [{ kind: "p" as const, node: say("ค่าคอมที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ", { x: site.rewards.affiliateCapX }) }] : []),
           ],
           actions: [{ label: t("รับลิงก์ชวนเพื่อน"), Icon: UserPlus, href: href("/#referral") }],
         })),

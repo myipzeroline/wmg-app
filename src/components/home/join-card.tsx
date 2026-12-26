@@ -19,7 +19,7 @@ import { RollingNumber } from "../rolling-number";
 import { TierBadge } from "../tier-badge";
 
 /** The first-deposit offer staff switched on (promotions: once per member, a bonus, for everyone), in satang. */
-export type FirstDepositOffer = { percent: number; maxBonus: number; minDeposit: number; turnoverX: number };
+export type FirstDepositOffer = { percent: number; maxBonus: number; minDeposit: number; turnoverX: number; withdrawCapX: number };
 
 const baht = (satang: number) => formatMoney(Math.round(satang / 100), 0);
 
@@ -73,6 +73,7 @@ function Welcome({ offer, providers }: { offer: FirstDepositOffer | null; provid
         offer.maxBonus > 0 ? t("สูงสุด {amount} เครดิต", { amount: baht(offer.maxBonus) }) : null,
         offer.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(offer.minDeposit) }) : null,
         offer.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: offer.turnoverX }) : null,
+        offer.withdrawCapX > 0 ? t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: offer.withdrawCapX }) : null,
       ].filter((line): line is string => line !== null)
     : [];
 
@@ -207,6 +208,7 @@ function Wallet({ member }: { member: Member }) {
 const CONDITION: Record<string, string> = {
   promotion: "ติดเงื่อนไขโปรโมชั่น",
   cashback: "ติดเงื่อนไขยอดเสียคืน",
+  affiliate: "ติดเงื่อนไขค่าแนะนำเพื่อน",
   activity: "ติดเงื่อนไขกิจกรรม",
 };
 
@@ -221,7 +223,7 @@ const credits = (units: number) => (units / 100).toLocaleString("en-US", { maxim
 function GuardStrip({ member }: { member: Member }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const { held, heldTurnover, condition, line } = member.guard ?? { held: 0, heldTurnover: 0, condition: null, line: 0 };
+  const { held, heldTurnover, condition, line, cap } = member.guard ?? { held: 0, heldTurnover: 0, condition: null, line: 0, cap: null };
   if (held <= 0 && !condition) return null;
   // A note the site has no Khmer or English for (a promotion's title written in Thai) is left out.
   const noted = condition?.note ? t(condition.note, condition.noteVars) : null;
@@ -273,8 +275,11 @@ function GuardStrip({ member }: { member: Member }) {
             <span className="block text-pretty">
               {held > 0
                 ? t("เติมได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต", { line: credits(line) })
-                : t("ยอดฝากจะเข้าเครดิตรอเติม จนกว่าเครดิตเหลือน้อยกว่า {line} เครดิต", { line: credits(line) })}
+                : member.turnoverRequired > 0
+                  ? t("ยังมีเทิร์นจากโบนัส ฝากเพิ่มได้เมื่อเล่นครบ หรือเมื่อเครดิตเหลือน้อยกว่า {line} เครดิต", { line: credits(line) })
+                  : t("ยอดฝากจะเข้าเครดิตรอเติม จนกว่าเครดิตเหลือน้อยกว่า {line} เครดิต", { line: credits(line) })}
             </span>
+            {cap ? <span className="block text-pretty text-gold-300">{t("อั้นถอน: ถอนได้สูงสุดอีก {credits} เครดิต", { credits: credits(cap.left) })}</span> : null}
           </span>
         </p>
       ) : null}

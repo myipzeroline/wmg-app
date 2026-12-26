@@ -24,7 +24,7 @@ import { getThemeId } from "@/server/theme";
 /** The offer the top of the page leads with: the first live once-per-member deposit bonus open to everyone, if staff switched one on. */
 function firstDepositOffer(promotions: Promotion[]): FirstDepositOffer | null {
   const p = promotions.find((x) => x.oncePerUser && x.bonusPercent > 0 && x.awayDays === 0);
-  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX } : null;
+  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX, withdrawCapX: p.withdrawCapX } : null;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

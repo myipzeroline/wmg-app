@@ -65,6 +65,8 @@ export type HistoryItem = {
   byStaff: boolean;
   /** credit staff added that went to the credit held while the member is under a condition (เครดิตรอเติม) */
   held: boolean;
+  /** withdrawals: credit cut above the member's withdrawal cap with it (satang; 0 for none) */
+  cut: number;
   /** what the member should read with it: the reason a deposit or withdrawal was refused, a reward's note */
   note: string | null;
   /** the note's values when it was written from a pattern (the note is then the message key: "คูปอง {code}") */

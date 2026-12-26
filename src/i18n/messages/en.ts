@@ -1268,6 +1268,32 @@ const messages: Messages = {
   "เติมเครดิตรอเติม": "Held credit topped up",
   // the QR deposit form: the gateway's few-cents adjustment (wallet-screen.tsx)
   "ยอดใน QR อาจน้อยกว่าที่กรอกไม่กี่เซนต์ เพื่อไม่ให้ซ้ำกับรายการอื่น เครดิตเข้าตามยอดที่โอนจริง": "The QR may ask a few cents less than you typed, so it matches no other payment. You get credit for what you actually pay.",
+  // the credit guard's line and a bonus's turnover; withdrawal caps after a claim or coupon (server/finance.ts, server/actions.ts)
+  "รับโปรได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต (ตอนนี้ {credit} เครดิต) ฝากแบบไม่รับโปรได้ตามปกติ": "Promotions can be taken once your credit is under {line} credits (now {credit} credits). You can still deposit without a promotion.",
+  "ใช้คูปองได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต (ตอนนี้ {credit} เครดิต)": "Coupons can be used once your credit is under {line} credits (now {credit} credits)",
+  "รับยอดเงินคืนได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต (ตอนนี้ {credit} เครดิต)": "Cashback can be claimed once your credit is under {line} credits (now {credit} credits)",
+  "รับค่าแนะนำได้เมื่อเครดิตเหลือน้อยกว่า {line} เครดิต (ตอนนี้ {credit} เครดิต)": "Referral earnings can be claimed once your credit is under {line} credits (now {credit} credits)",
+  "ยังมียอดเทิร์นจากโบนัสเหลืออีก {amount} เครดิต ฝากเพิ่มได้เมื่อเล่นครบ หรือเมื่อเครดิตเหลือน้อยกว่า {line} เครดิต": "You still have {amount} credits of bonus turnover to wager. You can deposit again once it's done, or once your credit is under {line} credits.",
+  "รับยอดเงินคืน {amount} เครดิต เป็นเครดิตแล้ว ถอนได้สูงสุด {max} เครดิต": "Cashback of {amount} credits added to your credit. You can withdraw at most {max} credits.",
+  "รับค่าแนะนำ {amount} เครดิต เป็นเครดิตแล้ว ถอนได้สูงสุด {max} เครดิต": "Referral earnings of {amount} credits added to your credit. You can withdraw at most {max} credits.",
+  "ใช้คูปองแล้ว รับเครดิต {amount} เครดิต ถอนได้สูงสุด {max} เครดิต": "Coupon redeemed: {amount} credits added to your credit. You can withdraw at most {max} credits.",
+  // withdrawal caps at a withdrawal (server/finance.ts, server/actions.ts, wallet-screen.tsx, history-panel.tsx, join-card.tsx)
+  "อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต": "Your withdrawal cap leaves {room} credits to withdraw, less than the minimum withdrawal of {min} credits",
+  "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต": "Withdrawal of {credits} credits (${amount}) requested. {cut} credits above your withdrawal cap were cut.",
+  "ถอน {n} เครดิต และตัดยอดที่เกินอั้นถอน {cut} เครดิตทิ้ง ยืนยันหรือไม่": "Withdraw {n} credits and cut the {cut} credits above your withdrawal cap? This can't be undone.",
+  "รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว": "Our team will transfer {amount} to your account. {cut} credits above your withdrawal cap were cut.",
+  "อั้นถอน: ถอนได้สูงสุดอีก {credits} เครดิต จากโบนัสที่รับ": "Withdrawal cap: you can withdraw at most {credits} more credits, from the bonus you took",
+  "ยอดที่เกิน {credits} เครดิตจะถูกตัดทิ้งเมื่อกดถอน": "The {credits} credits above it will be cut when you withdraw",
+  "ตัดยอดเกินอั้นถอน": "Cut above your withdrawal cap",
+  "ติดเงื่อนไขค่าแนะนำเพื่อน": "Referral earnings condition",
+  "ยังมีเทิร์นจากโบนัส ฝากเพิ่มได้เมื่อเล่นครบ หรือเมื่อเครดิตเหลือน้อยกว่า {line} เครดิต": "Bonus turnover still owed: you can deposit again once it's done, or once your credit is under {line} credits",
+  "อั้นถอน: ถอนได้สูงสุดอีก {credits} เครดิต": "Withdrawal cap: at most {credits} more credits",
+  // withdrawal caps on promotions and rewards (promotions page, wallet-screen.tsx, join-card.tsx, activity-rules.tsx, faq.tsx)
+  "ถอนได้สูงสุด {x} เท่าของยอดฝาก": "Withdraw at most {x}x the deposit",
+  "ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต": "Deposit {deposit} credits and get a {bonus} credit bonus.",
+  "ถอนได้สูงสุด {max} เครดิต (ยอดฝาก × {x})": "You can withdraw at most {max} credits (deposit × {x}).",
+  "ยอดคืนที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ": "Cashback you claim can be withdrawn up to {x}x what you claimed",
+  "ค่าคอมที่กดรับแล้ว ถอนได้สูงสุด {x} เท่าของยอดที่รับ": "Commission you claim can be withdrawn up to {x}x what you claimed",
 };
 
 export default messages;
