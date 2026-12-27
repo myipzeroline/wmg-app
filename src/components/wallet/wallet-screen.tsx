@@ -1,6 +1,6 @@
 "use client";
 
-import { CREDITS_PER_DOLLAR, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents, withdrawableUnits, withdrawUnderCap } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, WITHDRAW_STEP, centsOfDollarText, centsOfUnits, formatCredits, formatDollars, unitsOfCents, withdrawableUnits, withdrawLeast, withdrawUnderCap } from "@/lib/credits";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -32,8 +32,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Keyb
 import { toast } from "sonner";
 import { popup, type PopupInput } from "@/lib/popup";
 import { useI18n } from "@/i18n/client";
-import { isComeback } from "@/lib/comeback";
-import { birthdayProblem, clockText, streakProblem, streakSoFar, windowNextOpen, windowOpen } from "@/lib/promo-rules";
+import { promoBlock, promoSoon } from "@/lib/promo-offer";
 import { PushNudge } from "../push-setting";
 import { accountDigits, cx, formatAccountNo, formatCountdown, formatMoney } from "@/lib/format";
 import { useTier } from "@/lib/levels";
@@ -64,6 +63,7 @@ import {
 } from "@/server/actions";
 import type { Promotion } from "@/server/public";
 import { BANKS, BANK_NAMES, BANK_SHORT } from "@/server/rules/banks";
+import { depositOverMost } from "@/server/rules/credit-guard";
 import { BankLogo } from "@/components/bank-logo";
 import { ArtImage } from "@/lib/theme-art-context";
 import { Credits } from "@/components/credits";
@@ -401,6 +401,11 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
   // What the member could take soon: a happy hour later today, a streak under way, a birthday to enter
   const soon = promotions.filter((p) => p.bonusPercent > 0 && p.id !== wantedPromo?.id && !bonusPromos.includes(p) && promoSoon(p, member, now)).slice(0, 3);
   const [promotionId, setPromotionId] = useState<number | null>(() => (bonusPromos.some((p) => p.id === wanted) ? wanted : null));
+  // A promotion with a fixed withdrawal most takes a deposit up to it (rules/credit-guard depositOverMost): said as the
+  // amount is typed, and the deposit isn't made with it until the amount or the choice changes. The server checks too.
+  const chosen = bonusPromos.find((p) => p.id === promotionId) ?? null;
+  const typed = unitsTyped(amount);
+  const tooMuch = chosen !== null && typed !== null && depositOverMost(typed, chosen.withdrawCapMax);
   const options = member.depositOptions;
   const [picked, setPicked] = useState<Method>("gateway");
   const method: Method = options.gateway && (picked === "gateway" || !options.bank) ? "gateway" : "bank";
@@ -424,6 +429,11 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
         <p className="rounded-xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist">{t(notYours.message, { title: wantedPromo.title, ...notYours.vars })}</p>
       ) : null}
       <PromoPicker promos={bonusPromos} value={promotionId} onChange={setPromotionId} />
+      {tooMuch && chosen ? (
+        <p role="alert" className="text-sm text-coral text-pretty">
+          {t("โปร {title} ฝากได้ไม่เกิน ${amount} ลดยอดฝาก หรือเลือกไม่รับโปร", { title: chosen.title, amount: usd(chosen.withdrawCapMax) })}
+        </p>
+      ) : null}
       {soon.length > 0 ? (
         <ul className="flex flex-col gap-1.5" aria-label={t("โปรที่ใกล้รับได้")}>
           {soon.map((p) => {
@@ -443,6 +453,7 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (tooMuch) return;
     const value = Number(amount);
     if (!Number.isInteger(value) || value <= 0) {
       toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
@@ -492,7 +503,17 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
         ) : null}
         {options.gateway && options.bank ? <MethodPicker value={method} onChange={setPicked} qrLogo={options.gateway.logo} bankCode={options.bank.code} /> : null}
         {method === "gateway" && options.gateway ? (
-          <QrDepositForm member={member} limits={options.gateway} amount={amount} setAmount={setAmount} promotionId={promotionId} promoPicker={promoPicker} busy={busy} run={run} />
+          <QrDepositForm
+            member={member}
+            limits={options.gateway}
+            amount={amount}
+            setAmount={setAmount}
+            promotionId={promotionId}
+            promoPicker={promoPicker}
+            promoHeld={tooMuch}
+            busy={busy}
+            run={run}
+          />
         ) : !member.bank ? (
           <BankForm intro={t("ผูกบัญชีธนาคารของคุณก่อน ฝากได้จากบัญชีนี้เท่านั้น และใช้รับเงินถอน ชื่อบัญชีต้องตรงกับชื่อของคุณ ตั้งได้ครั้งเดียว")} />
         ) : (
@@ -503,17 +524,17 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
               quick={QUICK}
               placeholder={wallet ? t("ขั้นต่ำ ${min}", { min: usd(wallet.depositMin) }) : "10"}
               error={
-                wallet && amount !== ""
-                  ? Number(amount) * 100 < wallet.depositMin
+                wallet && typed !== null
+                  ? typed < wallet.depositMin
                     ? t("ฝากขั้นต่ำ ${amount}", { amount: usd(wallet.depositMin) })
-                    : Number(amount) * 100 > wallet.depositMax
+                    : typed > wallet.depositMax
                       ? t("ฝากได้สูงสุด ${amount} ต่อครั้ง", { amount: usd(wallet.depositMax) })
                       : null
                   : null
               }
             />
             {promoPicker}
-            <button type="submit" disabled={busy !== null} className="btn btn-lg btn-gold w-full">
+            <button type="submit" disabled={busy !== null || tooMuch} className="btn btn-lg btn-gold w-full">
               {busy === "create" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowDownToLine className="size-5" aria-hidden />}
               {t("สร้างรายการฝาก")}
             </button>
@@ -615,48 +636,6 @@ function AmountField({
   );
 }
 
-type PromoBlock = { message: string; vars?: Record<string, string | number> };
-
-/**
- * Why a promotion can't go with a deposit made now, in words for the member (null: it can). The server checks the
- * same rules again when the deposit is made and when it is credited.
- */
-function promoBlock(p: Promotion, member: Member, now: number): PromoBlock | null {
-  if (!isComeback(member.lastDepositAt, now, p.awayDays)) return { message: "โปร {title} สำหรับสมาชิกที่ไม่ได้ฝากมา {days} วันขึ้นไป", vars: { days: p.awayDays } };
-  if (!windowOpen(p.hours, now)) {
-    const from = clockText(p.hours!.from);
-    const to = clockText(p.hours!.to);
-    const minutes = Math.max(1, Math.ceil(((windowNextOpen(p.hours, now) ?? now) - now) / 60_000));
-    const h = Math.floor(minutes / 60);
-    return h > 0
-      ? { message: "โปร {title} เปิดเฉพาะ {from}–{to} น. เปิดอีกครั้งใน {h} ชม. {m} นาที", vars: { from, to, h, m: minutes % 60 } }
-      : { message: "โปร {title} เปิดเฉพาะ {from}–{to} น. เปิดอีกครั้งใน {m} นาที", vars: { from, to, m: minutes } };
-  }
-  const claimed = member.promoClaims[p.id] ?? null;
-  if (p.birthday) {
-    const problem = birthdayProblem({ birthDate: member.birthday?.date ?? null, birthDateSetAt: member.birthday?.setAt ?? null }, p.birthday, claimed, now);
-    if (problem === "noBirthday") return { message: "โปร {title} สำหรับวันเกิด กรอกวันเกิดที่แท็บบัญชีก่อน" };
-    if (problem === "notNow") return { message: "โปร {title} รับได้ในช่วงวันเกิดของคุณ" };
-    if (problem === "tooLate") return { message: "โปร {title}: วันเกิดต้องกรอกไว้ล่วงหน้าอย่างน้อย 30 วัน" };
-    if (problem === "claimed") return { message: "คุณรับโปร {title} ของปีนี้แล้ว" };
-  }
-  if (p.streakDays > 0) {
-    const days = new Set(member.depositDays);
-    const problem = streakProblem(p.streakDays, days, claimed, now);
-    if (problem === "short") return { message: "โปร {title}: ฝากติดต่อกันแล้ว {n}/{days} วัน ฝากทุกวันจนถึงวันที่ {days} เพื่อรับโบนัส", vars: { n: streakSoFar(days, now), days: p.streakDays } };
-    if (problem === "claimed") return { message: "คุณรับโปร {title} รอบนี้แล้ว เริ่มนับรอบใหม่ได้เลย" };
-  }
-  return null;
-}
-
-/** Worth telling the member about now: a happy hour later on, a streak under way, a birthday promotion to enter for. */
-function promoSoon(p: Promotion, member: Member, now: number): boolean {
-  if (!isComeback(member.lastDepositAt, now, p.awayDays)) return false;
-  if (!windowOpen(p.hours, now)) return true;
-  if (p.streakDays > 0) return streakProblem(p.streakDays, new Set(member.depositDays), member.promoClaims[p.id] ?? null, now) === "short";
-  if (p.birthday) return !member.birthday;
-  return false;
-}
 
 function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: number | null; onChange: (id: number | null) => void }) {
   const { t } = useI18n();
@@ -680,13 +659,16 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
               {p.streakDays > 0 ? (
                 <span className="ml-2 inline-block rounded-full bg-gold-400 px-2 text-[0.6875rem] font-semibold text-gold-ink">{t("ฝากครบ {n} วัน", { n: p.streakDays })}</span>
               ) : null}
+              {p.firstDepositOnly ? <span className="ml-2 inline-block rounded-full bg-gold-400 px-2 text-[0.6875rem] font-semibold text-gold-ink">{t("ฝากแรก")}</span> : null}
             </span>
             <span className="block text-xs text-mist">
               {t("โบนัส {pct}%", { pct: p.bonusPercent })}
-              {p.maxBonus > 0 ? ` · ${t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus, 0) })}` : ""}
-              {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit, 0) })}` : ""}
+              {p.maxBonus > 0 ? ` · ${t("สูงสุด {amount} เครดิต", { amount: formatCredits(p.maxBonus) })}` : ""}
+              {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: formatCredits(p.minDeposit) })}` : ""}
               {p.turnoverX > 0 ? ` · ${t("ทำยอดเล่น {x} เท่าก่อนถอน", { x: p.turnoverX })}` : ""}
               {p.withdrawCapX > 0 ? ` · ${t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX })}` : ""}
+              {p.withdrawCapMax > 0 ? ` · ${t("ถอนได้สูงสุด {amount} เครดิต", { amount: formatCredits(p.withdrawCapMax) })}` : ""}
+              {p.withdrawCapMax > 0 ? ` · ${t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: formatCredits(p.withdrawCapMax) })}` : ""}
             </span>
           </span>
         </label>
@@ -733,6 +715,7 @@ function QrDepositForm({
   setAmount,
   promotionId,
   promoPicker,
+  promoHeld = false,
   busy,
   run,
 }: {
@@ -742,6 +725,8 @@ function QrDepositForm({
   setAmount: (v: string) => void;
   promotionId: number | null;
   promoPicker: ReactNode;
+  /** the chosen promotion doesn't take this amount (said under the picker): nothing is sent */
+  promoHeld?: boolean;
   busy: string | null;
   run: ReturnType<typeof useRun>["run"];
 }) {
@@ -763,6 +748,7 @@ function QrDepositForm({
       toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
+    if (promoHeld) return;
     void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, channel }), (r) => window.location.assign(r.data.payUrl));
   }
 
@@ -811,7 +797,7 @@ function QrDepositForm({
       />
       {promoPicker}
       <QrRules />
-      <button type="submit" disabled={busy !== null} className="btn btn-lg btn-gold w-full">
+      <button type="submit" disabled={busy !== null || promoHeld} className="btn btn-lg btn-gold w-full">
         {busy === "qr" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <QrCode className="size-5" aria-hidden />}
         {/* The amount on the button: one last look before paying. */}
         {ready ? t("ชำระ ${amount} ด้วย KHQR", { amount: usd(units) }) : t("ชำระเงินด้วย QR")}
@@ -1255,8 +1241,8 @@ function GameCreditNote({ member, credit }: { member: Member; credit: ReturnType
 }
 
 /**
- * Withdraw: everything in the main wallet, nothing to type. The card shows what that comes to (down to the cent: less
- * than 0.1 credit stays) and the dollars that reach the bank; the server works it out again as the request is made,
+ * Withdraw: everything in the main wallet, nothing to type. The card shows what that comes to (in whole steps of $0.10:
+ * less than a step stays) and the dollars that reach the bank; the server works it out again as the request is made,
  * within the maximum per withdrawal and the VIP level's day (the rest then waits for the next withdrawal). Credit in
  * Pussy888 or 918Kiss holds it back until moved to the main wallet.
  */
@@ -1349,7 +1335,7 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
                       {b.note ? ` · ${t(b.note)}` : ""}
                     </span>
                     <span className="flex shrink-0 items-center gap-1 tabular-nums">
-                      <Credits text={baht(b.amount, 0)} /> · {shortDate.format(new Date(b.at))}
+                      <Credits text={formatCredits(b.amount)} /> · {shortDate.format(new Date(b.at))}
                     </span>
                   </li>
                 ))}
@@ -1366,7 +1352,7 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
           {take && !take.ok && take.short === "cap" && wallet ? (
             // The cap leaves less than the minimum: nothing can be withdrawn (nor cut) until the condition ends.
             <p className="mt-1 text-coral text-pretty">
-              {t("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: formatCredits(member.guard.cap.left), min: formatCredits(wallet.withdrawMin) })}
+              {t("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: formatCredits(member.guard.cap.left), min: formatCredits(withdrawLeast(wallet.withdrawMin)) })}
             </p>
           ) : null}
         </div>
@@ -1393,14 +1379,14 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
                   <p className="mt-1.5 text-sm text-gold-300 text-pretty">{t("ครั้งนี้ถอนได้สูงสุด {credits} เครดิต (${amount}) ยอดที่เหลือถอนครั้งถัดไป", inCredits(take.units))}</p>
                 ) : null}
                 {dust > 0 ? (
-                  <p className="mt-1 text-xs text-dust text-pretty">{t("เศษ {n} เครดิตที่ไม่ถึง 0.1 เครดิต (1 เซนต์) โอนไม่ได้ จะอยู่ในกระเป๋าต่อ", { n: formatCredits(dust) })}</p>
+                  <p className="mt-1 text-xs text-dust text-pretty">{t("เศษ {n} เครดิตที่ไม่ถึง {step} เครดิต ({usd}) ไม่ถอน จะอยู่ในกระเป๋าต่อ", { n: formatCredits(dust), step: formatCredits(WITHDRAW_STEP), usd: formatDollars(WITHDRAW_STEP) })}</p>
                 ) : null}
               </>
             ) : inGames ? (
               // Credit in a game first: the note above says how, and "not enough" would say the wrong thing.
               <p className="mt-1 text-sm text-mist text-pretty">{t("โยกเครดิตจากเกมกลับกระเป๋าหลักก่อน แล้วยอดที่ถอนได้จะแสดงที่นี่")}</p>
             ) : cut > 0 ? null : wallet ? (
-              <p className="mt-1 text-sm text-coral text-pretty">{t("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", inCredits(wallet.withdrawMin))}</p>
+              <p className="mt-1 text-sm text-coral text-pretty">{t("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", inCredits(withdrawLeast(wallet.withdrawMin)))}</p>
             ) : null}
           </div>
           {wallet ? (
@@ -1417,9 +1403,9 @@ function WithdrawCard({ member, active }: { member: Member; active: boolean }) {
             {wallet ? (
               <li>
                 {t("ถอนครั้งละทั้งหมดในกระเป๋าหลัก ขั้นต่ำ {min} เครดิต (${minUsd}) สูงสุดครั้งละ {max} เครดิต (${maxUsd}) วันละ {n} ครั้ง", {
-                  min: formatCredits(wallet.withdrawMin),
+                  min: formatCredits(withdrawLeast(wallet.withdrawMin)),
                   max: formatCredits(wallet.withdrawMax),
-                  minUsd: usd(wallet.withdrawMin),
+                  minUsd: usd(withdrawLeast(wallet.withdrawMin)),
                   maxUsd: usd(wallet.withdrawMax),
                   n: wallet.withdrawPerDay,
                 })}

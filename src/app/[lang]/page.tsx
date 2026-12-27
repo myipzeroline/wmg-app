@@ -15,16 +15,17 @@ import { WeeklyPodium } from "@/components/home/weekly-podium";
 import { Winners } from "@/components/home/winners";
 import { languageAlternates, localizePath } from "@/i18n/config";
 import { getI18n, getLocale } from "@/i18n/server";
+import { pickFirstDepositOffer } from "@/lib/promo-offer";
 import { seasonOfTheme } from "@/lib/seasons";
 import { SITE } from "@/lib/site";
 import { getHomeShelves, getLobby } from "@/server/lobby";
 import { getBanners, getHomeAbout, getPromotions, getRecentWins, getSiteInfo, getTicker, getTournamentBoard, type Promotion } from "@/server/public";
 import { getThemeId } from "@/server/theme";
 
-/** The offer the top of the page leads with: the first live once-per-member deposit bonus open to everyone, if staff switched one on. */
+/** The offer the top of the page leads with (lib/promo-offer): a first-deposit promotion, else a once-per-member one. */
 function firstDepositOffer(promotions: Promotion[]): FirstDepositOffer | null {
-  const p = promotions.find((x) => x.oncePerUser && x.bonusPercent > 0 && x.awayDays === 0);
-  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX, withdrawCapX: p.withdrawCapX } : null;
+  const p = pickFirstDepositOffer(promotions);
+  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX, withdrawCapX: p.withdrawCapX, withdrawCapMax: p.withdrawCapMax } : null;
 }
 
 export async function generateMetadata(): Promise<Metadata> {

@@ -98,6 +98,10 @@ export interface Promotion {
   streakDays: number;
   /** withdrawals capped at the deposit times this while the bonus's condition lasts (0: no cap) */
   withdrawCapX: number;
+  /** a fixed most withdrawn under it (stored units; 0: none); with the multiple too, the tighter applies */
+  withdrawCapMax: number;
+  /** only with the member's first deposit */
+  firstDepositOnly: boolean;
   /** picture reference (src/lib/media-ref), or null */
   image: string | null;
 }
@@ -127,6 +131,9 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
       streak_days?: number;
       /** the back office's migration 42 */
       withdraw_cap_x?: number;
+      /** its migration 44 */
+      withdraw_cap_max?: number;
+      first_deposit_only?: number;
       i18n: string | null;
       image: string | null;
     }>(
@@ -151,6 +158,8 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
         birthday: isBirthdayScope(r.birthday) ? r.birthday : null,
         streakDays: Number(r.streak_days ?? 0),
         withdrawCapX: capsOn ? Number(r.withdraw_cap_x ?? 0) : 0,
+        withdrawCapMax: capsOn ? Number(r.withdraw_cap_max ?? 0) : 0,
+        firstDepositOnly: Number(r.first_deposit_only ?? 0) === 1,
         image: isImageRef(r.image) ? r.image : null,
       };
     });

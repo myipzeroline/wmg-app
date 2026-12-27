@@ -5,7 +5,8 @@ import { ComingSoon } from "@/components/coming-soon";
 import { Picture } from "@/components/picture";
 import { languageAlternates, localizePath } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
-import { formatMoney } from "@/lib/format";
+import { formatCredits } from "@/lib/credits";
+import { exampleDeposit } from "@/lib/promo-example";
 import { clockText } from "@/lib/promo-rules";
 import { getPromotions, type Promotion } from "@/server/public";
 import { ArtImage } from "@/lib/theme-art-context";
@@ -18,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const baht = (satang: number) => formatMoney(satang / 100, 0);
+// Credits with the decimals they have (300.5 credits is not 301).
+const baht = (satang: number) => formatCredits(satang);
 
 /** The promotions staff switched on in the back office (/promotions there), each with its deposit button. */
 export default async function PromotionsPage() {
@@ -44,6 +46,10 @@ export default async function PromotionsPage() {
       p.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit) }) : null,
       p.bonusPercent > 0 && p.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: p.turnoverX }) : null,
       p.bonusPercent > 0 && p.withdrawCapX > 0 ? t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX }) : null,
+      p.bonusPercent > 0 && p.withdrawCapMax > 0 ? t("ถอนได้สูงสุด {amount} เครดิต", { amount: baht(p.withdrawCapMax) }) : null,
+      // A deposit above the fixed most takes no promotion: its cap would cut the member's own money (rules/credit-guard).
+      p.bonusPercent > 0 && p.withdrawCapMax > 0 ? t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: baht(p.withdrawCapMax) }) : null,
+      p.firstDepositOnly ? t("เฉพาะยอดฝากแรกของบัญชี") : null,
       p.oncePerUser ? t("รับได้ครั้งเดียวต่อบัญชี") : null,
     ].filter((x): x is string => x !== null);
 
@@ -82,7 +88,7 @@ export default async function PromotionsPage() {
                 ))}
               </ul>
             ) : null}
-            {p.bonusPercent > 0 && (p.turnoverX > 0 || p.withdrawCapX > 0) ? <Example p={p} t={t} /> : null}
+            {p.bonusPercent > 0 && (p.turnoverX > 0 || p.withdrawCapX > 0 || p.withdrawCapMax > 0) ? <Example p={p} t={t} /> : null}
             {p.details ? (
               <details className="mt-3 rounded-2xl bg-velvet-950 px-3 py-2 text-sm text-mist">
                 <summary className="min-h-9 cursor-pointer py-1 font-medium text-cream">{t("เงื่อนไขโปรโมชั่น")}</summary>
@@ -101,15 +107,19 @@ export default async function PromotionsPage() {
 }
 
 /**
- * What the promotion gives on a round deposit and the play it asks before withdrawing, worked out the way
- * the back office pays it: bonus = deposit × % (up to the cap), play needed = (deposit + bonus) × turnover, and
- * the most that can be withdrawn = deposit × the withdrawal cap.
+ * What the promotion gives on a deposit it is made for (lib/promo-example: a round one, or with a fixed withdrawal most
+ * the one that reaches its most bonus) and the play it asks before withdrawing, worked out the way the back office pays
+ * it: bonus = deposit × % (up to the cap), play needed = (deposit + bonus) × turnover, and the most that can be
+ * withdrawn = deposit × the withdrawal cap, its fixed most, or the tighter of the two.
  */
 function Example({ p, t }: { p: Promotion; t: (key: string, vars?: Record<string, string | number>) => string }) {
-  const deposit = Math.max(p.minDeposit, 1_000_00);
+  const deposit = exampleDeposit(p);
   const raw = Math.floor((deposit * p.bonusPercent) / 100);
   const bonus = p.maxBonus > 0 ? Math.min(raw, p.maxBonus) : raw;
   const play = (deposit + bonus) * p.turnoverX;
+  // The withdrawal cap as the back office keeps it: the deposit times the multiple, the fixed most, the tighter of the two.
+  const caps = [p.withdrawCapX > 0 ? deposit * p.withdrawCapX : 0, p.withdrawCapMax].filter((c) => c > 0);
+  const cap = caps.length > 0 ? Math.min(...caps) : null;
   return (
     <p className="mt-3 rounded-2xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm leading-relaxed text-mist text-pretty">
       <span className="font-semibold text-gold-300">{t("ตัวอย่าง")}</span>{" "}
@@ -121,7 +131,13 @@ function Example({ p, t }: { p: Promotion; t: (key: string, vars?: Record<string
             x: p.turnoverX,
           })
         : t("ฝาก {deposit} เครดิต ได้โบนัส {bonus} เครดิต", { deposit: baht(deposit), bonus: baht(bonus) })}
-      {p.withdrawCapX > 0 ? ` ${t("ถอนได้สูงสุด {max} เครดิต (ยอดฝาก × {x})", { max: baht(deposit * p.withdrawCapX), x: p.withdrawCapX })}` : null}
+      {cap !== null
+        ? ` ${
+            cap === deposit * p.withdrawCapX
+              ? t("ถอนได้สูงสุด {max} เครดิต (ยอดฝาก × {x})", { max: baht(cap), x: p.withdrawCapX })
+              : t("ถอนได้สูงสุด {max} เครดิต", { max: baht(cap) })
+          }`
+        : null}
     </p>
   );
 }

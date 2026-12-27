@@ -1,5 +1,5 @@
 import "server-only";
-import { centsOfUnits, isWholeCents, withdrawUnderCap } from "@/lib/credits";
+import { centsOfUnits, isWholeCents, unitsOfCents, withdrawableUnits, withdrawLeast, withdrawUnderCap } from "@/lib/credits";
 import { birthdayProblem, bkkDay, clockText, isBirthdayScope, streakProblem, timeWindow, windowOpen, type BirthdayProblem } from "@/lib/promo-rules";
 import { randomInt } from "node:crypto";
 import { json, q, q1, run, tolerateMissingColumn, tolerateMissingTable, touchMember, tx, withLock } from "@/server/db";
@@ -12,7 +12,7 @@ import { memberGroupOf, receivingAccounts, takenToday, type ReceivingAccount } f
 import { capApplies, groupsMatter, isFull, readDepositRules, skipReason, type DepositRules } from "@/server/rules/deposit-accounts";
 import { InsufficientFundsError, move } from "@/server/wallet";
 import { gameCredit, giveCredit, guarded, guardSettings, type Guard } from "@/server/credit-guard";
-import { bonusBlocked, capCut, depositBlocked, guardState, sourceOn, withdrawCap, type GuardSettings, type GuardSource } from "@/server/rules/credit-guard";
+import { bonusBlocked, capCut, depositBlocked, depositOverMost, guardState, sourceOn, withdrawCap, type GuardSettings, type GuardSource } from "@/server/rules/credit-guard";
 import { levelOf, withdrawnSince } from "@/server/levels";
 import { numberRequest } from "@/server/request-refs";
 import { balancesOf, inFlight, moveLock, openMoves, syncMemberDays } from "@/server/transfer-games";
@@ -96,6 +96,9 @@ interface PromotionRow {
   window_to?: number | null;
   birthday?: string | null;
   streak_days?: number;
+  /** its migration 44: only with a member's first deposit; a fixed withdrawal most (stored units, 0: none) */
+  first_deposit_only?: number;
+  withdraw_cap_max?: number;
   active: number;
 }
 
@@ -180,7 +183,16 @@ export async function promotionProblem(userId: number, promotionId: number, amou
   if (!p || !p.active) return fail("โปรโมชั่นนี้ปิดแล้ว");
   if (p.bonus_percent <= 0) return fail("โปรโมชั่นนี้ไม่ได้ให้โบนัสเงินฝาก");
   if (amount < Number(p.min_deposit)) return fail("โปรนี้ต้องฝากขั้นต่ำ ${amount}", { amount: usd(Number(p.min_deposit)) });
+  // A fixed withdrawal most under the deposit would cut the member's own money at withdrawal: no promotion for it, while
+  // the guard keeps caps for promotions (rules/credit-guard depositOverMost). A bank transfer's tail comes after: what
+  // the member asks for is what is checked (the back office allows the tail as it credits).
+  const most = sourceOn(await guardSettings(), "promotion") ? Number(p.withdraw_cap_max ?? 0) : 0;
+  if (depositOverMost(amount, most)) return fail("โปรนี้ฝากได้ไม่เกิน ${amount}", { amount: usd(most) });
   if (p.once_per_user && (await q1("SELECT 1 FROM promotion_claims WHERE user_id = ? AND promotion_id = ?", userId, promotionId))) return fail("คุณรับโปรโมชั่นนี้ไปแล้ว");
+  // Only with the member's first deposit: none of theirs credited yet (the back office checks again as it credits).
+  if (Number(p.first_deposit_only ?? 0) === 1 && (await q1("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' LIMIT 1", userId))) {
+    return fail("โปรนี้สำหรับยอดฝากแรกเท่านั้น");
+  }
   const away = Number(p.away_days ?? 0);
   if (away > 0) {
     const last = await q1<{ at: number | null }>("SELECT MAX(COALESCE(reviewed_at, created_at)) AS at FROM deposits WHERE user_id = ? AND status = 'approved'", userId);
@@ -216,8 +228,9 @@ export async function promotionProblem(userId: number, promotionId: number, amou
 
 /**
  * Start a deposit: the member transfers the amount (plus a few satang that make it unique on the receiving
- * account, so its bank notification can be matched to this deposit alone) before it expires. The tail is a
- * whole number of credit hundredths, so the whole deposit can go into the game.
+ * account, so its bank notification can be matched to this deposit alone) before it expires. The tail is whole
+ * cents, so a bank transfer carries it; what the member asked for is kept beside it (requested_amount): a promotion
+ * is judged on that (payments/rules askedAmount).
  *
  * From the back office's migration 19 the amount is held (match_slot = 1) and MariaDB refuses a second held
  * deposit asking for the same amount on the same account; the back office lets it go a while after the
@@ -252,9 +265,9 @@ export async function createDeposit(userId: number, baseAmount: number, promotio
   const open = accounts.filter((a) => skipReason(a, group, now, rules, 0) === null);
   if (open.length === 0) return fail("ตอนนี้ฝากแบบโอนผ่านบัญชีธนาคารไม่ได้ชั่วคราว กรุณาติดต่อแอดมิน");
   const held = await tolerateMissingColumn(async () => (await q("SELECT match_slot FROM deposits LIMIT 0"), true), false);
-  // 1 to 99 satang first, then up to ฿9.99 when those are all taken. Only whole baht move into the game:
-  // the satang stay in the website wallet, where the next withdrawal takes from first.
-  const tail = (wide: boolean) => randomInt(1, wide ? 1000 : 100);
+  // 1 to 9 cents first, then up to 99 cents (payments/rules BANK_TAIL_MAX) when those are all taken: whole cents, so
+  // the bank transfer can carry them, and credited with the rest.
+  const tail = (wide: boolean) => unitsOfCents(randomInt(1, wide ? 100 : 10));
   const record = async () => {
     await run("UPDATE deposits SET status = 'expired', note = 'สร้างรายการใหม่แทน' WHERE user_id = ? AND status = 'awaiting'", userId);
     const bank = await withRoom(open, rules, baseAmount, now);
@@ -291,6 +304,8 @@ export async function createDeposit(userId: number, baseAmount: number, promotio
         throw error;
       }
       await numberRequest("DP", id, now);
+      // What the member asked for, before its tail (the back office's migration 41): a promotion is judged on it.
+      await tolerateMissingColumn(() => run("UPDATE deposits SET requested_amount = ? WHERE id = ?", baseAmount, id), undefined);
       return { ok: true as const, id };
     }
     return fail("ตอนนี้ฝากยอดนี้ไม่ได้ ลองเปลี่ยนยอด หรือรอสักครู่แล้วลองใหม่");
@@ -424,8 +439,8 @@ async function gamesHolding(userId: number): Promise<Fail | null> {
 }
 
 /**
- * A member withdraws everything in their main wallet, down to the cent (less than 0.1 credit stays), at most the
- * maximum per withdrawal and what is left of their VIP level's day; the rest of a bigger balance waits for the next
+ * A member withdraws everything in their main wallet, in whole $0.10 steps (less than a step stays; lib/credits
+ * WITHDRAW_STEP), at most the maximum per withdrawal and what is left of their VIP level's day; the rest of a bigger balance waits for the next
  * withdrawal. Nothing is withdrawn while credit sits in Pussy888 or 918Kiss: the games are read under the transfer
  * lock, so no move into a game slips in before the money is taken, and the amount under the member's row lock.
  */
@@ -479,10 +494,10 @@ export async function requestWithdrawal(userId: number, ip: string | null, now =
     if (!take.ok) {
       throw new Refusal(
         take.short === "day"
-          ? fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(Math.max(0, left ?? 0)) })
+          ? fail("ระดับ {level} ถอนได้วันละไม่เกิน {limit} เครดิต วันนี้ถอนได้อีก {left} เครดิต", { level: cap!.tier.name, limit: baht(cap!.tier.withdrawDaily), left: baht(withdrawableUnits(Math.max(0, left ?? 0))) })
           : take.short === "cap"
-            ? fail("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: baht(capped?.room ?? 0), min: baht(w.withdrawMin) })
-            : fail("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", { credits: baht(w.withdrawMin), amount: usd(w.withdrawMin) }),
+            ? fail("อั้นถอนเหลือให้ถอนอีก {room} เครดิต น้อยกว่าขั้นต่ำการถอน {min} เครดิต", { room: baht(capped?.room ?? 0), min: baht(withdrawLeast(w.withdrawMin)) })
+            : fail("ยอดไม่พอถอน ต้องมีอย่างน้อย {credits} เครดิต (${amount}) จึงจะถอนได้", { credits: baht(withdrawLeast(w.withdrawMin)), amount: usd(withdrawLeast(w.withdrawMin)) }),
       );
     }
     const cut = take.cut;

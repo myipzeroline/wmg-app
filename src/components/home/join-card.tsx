@@ -5,7 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useId, useState, type CSSProperties, type FormEvent } from "react";
 import { useI18n } from "@/i18n/client";
-import { cx, formatMoney } from "@/lib/format";
+import { formatCredits } from "@/lib/credits";
+import { cx } from "@/lib/format";
 import { useTier } from "@/lib/levels";
 import { useReveal } from "@/lib/reveal";
 import { popup } from "@/lib/popup";
@@ -18,10 +19,11 @@ import { GameIcon, type GameIconName } from "../game-icon";
 import { RollingNumber } from "../rolling-number";
 import { TierBadge } from "../tier-badge";
 
-/** The first-deposit offer staff switched on (promotions: once per member, a bonus, for everyone), in satang. */
-export type FirstDepositOffer = { percent: number; maxBonus: number; minDeposit: number; turnoverX: number; withdrawCapX: number };
+/** The first-deposit offer staff switched on (lib/promo-offer pickFirstDepositOffer: a bonus, for everyone), in satang. */
+export type FirstDepositOffer = { percent: number; maxBonus: number; minDeposit: number; turnoverX: number; withdrawCapX: number; withdrawCapMax: number };
 
-const baht = (satang: number) => formatMoney(Math.round(satang / 100), 0);
+// The offer's amounts with the decimals they have (300.5 credits is not 301).
+const baht = (satang: number) => formatCredits(satang);
 
 /**
  * The member's wallet at the top of the home page: the balance, deposit and withdraw on a gold-edged card.
@@ -74,6 +76,8 @@ function Welcome({ offer, providers }: { offer: FirstDepositOffer | null; provid
         offer.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(offer.minDeposit) }) : null,
         offer.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: offer.turnoverX }) : null,
         offer.withdrawCapX > 0 ? t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: offer.withdrawCapX }) : null,
+        offer.withdrawCapMax > 0 ? t("ถอนได้สูงสุด {amount} เครดิต", { amount: baht(offer.withdrawCapMax) }) : null,
+        offer.withdrawCapMax > 0 ? t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: baht(offer.withdrawCapMax) }) : null,
       ].filter((line): line is string => line !== null)
     : [];
 

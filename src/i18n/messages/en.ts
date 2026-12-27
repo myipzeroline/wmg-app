@@ -566,10 +566,11 @@ const messages: Messages = {
   "รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ยอดที่เหลือถอนได้ครั้งถัดไป": "Staff will transfer {amount} to your account. Withdraw the rest next time.",
   "ถอนทั้งหมด": "Withdraw everything",
   "ครั้งนี้ถอนได้สูงสุด {credits} เครดิต (${amount}) ยอดที่เหลือถอนครั้งถัดไป": "This time you can withdraw up to {credits} credits (${amount}). Withdraw the rest next time.",
-  "เศษ {n} เครดิตที่ไม่ถึง 0.1 เครดิต (1 เซนต์) โอนไม่ได้ จะอยู่ในกระเป๋าต่อ": "The {n} credits under 0.1 credit (1 cent) can't be transferred and stay in your wallet",
+  "เศษ {n} เครดิตที่ไม่ถึง {step} เครดิต ({usd}) ไม่ถอน จะอยู่ในกระเป๋าต่อ": "The {n} credits under a {usd} step aren't withdrawn and stay in your wallet",
   "ถอนทั้งหมด {n} เครดิต": "Withdraw all {n} credits",
   "ถอนครั้งละทั้งหมดในกระเป๋าหลัก ขั้นต่ำ {min} เครดิต (${minUsd}) สูงสุดครั้งละ {max} เครดิต (${maxUsd}) วันละ {n} ครั้ง": "Each withdrawal takes everything in your main wallet: at least {min} credits (${minUsd}), at most {max} credits (${maxUsd}) at a time, {n} times a day",
   "กด “ถอนทั้งหมด” ที่หน้าฝาก-ถอน ระบบถอนเครดิตทั้งหมดในกระเป๋าหลัก เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น และแจ้งให้ทราบทันทีเมื่อโอนแล้ว ถ้ามีเครดิตใน Pussy888 หรือ 918Kiss โยกกลับกระเป๋าหลักก่อน": "Press “Withdraw everything” on the Wallet page: all the credit in your main wallet is withdrawn, paid only to your linked account, and we tell you the moment it's sent. Credit in Pussy888 or 918Kiss must be moved back to your main wallet first.",
+  "ยอดถอนนับทีละ {usd} ({step} เครดิต) เศษที่ไม่ถึงจะอยู่ในกระเป๋าต่อ เช่น มี {have} ถอนได้ {take} ({takeUsd})": "Withdrawals count in steps of {usd}: what is under a step stays in your wallet. For example, with {have} you withdraw {take} ({takeUsd}).",
   "ขั้นต่ำ {min} ({minUsd}) สูงสุดครั้งละ {max} ({maxUsd}) ยอดที่เกินถอนได้ครั้งถัดไป วันละ {n} ครั้ง": "At least {min} ({minUsd}), at most {max} ({maxUsd}) at a time (anything over is withdrawn next time), {n} times a day",
   "มีเครดิตค้างอยู่ใน {games} รวม {credits} เครดิต โยกกลับกระเป๋าหลักก่อนถอน": "{games} still hold {credits} credits. Move them back to your main wallet before withdrawing.",
   "มีรายการโยกเครดิตกำลังทำอยู่ ลองใหม่อีกสักครู่": "A credit transfer is in progress. Try again in a moment.",
@@ -1297,6 +1298,16 @@ const messages: Messages = {
   // a withdrawal both cut above the cap and held back by a limit (server/actions.ts, wallet-screen.tsx)
   "ส่งคำขอถอน {credits} เครดิต (${amount}) แล้ว ตัดยอดเกินอั้นถอน {cut} เครดิต ยอดที่เหลือถอนได้ครั้งถัดไป": "Withdrawal of {credits} credits (${amount}) requested. {cut} credits above your withdrawal cap were cut; the rest can be withdrawn next time.",
   "รอเจ้าหน้าที่โอน {amount} เข้าบัญชีของคุณ ตัดยอดที่เกินอั้นถอน {cut} เครดิตแล้ว ยอดที่เหลือถอนได้ครั้งถัดไป": "Our team will transfer {amount} to your account. {cut} credits above your withdrawal cap were cut; the rest can be withdrawn next time.",
+  // a promotion's fixed withdrawal most and first deposit only (server/finance.ts, wallet-screen.tsx, promotions page, join-card.tsx)
+  "โปรนี้สำหรับยอดฝากแรกเท่านั้น": "This promotion is for your first deposit only",
+  "โปร {title} สำหรับยอดฝากแรกเท่านั้น": "{title} is for your first deposit only",
+  "ถอนได้สูงสุด {amount} เครดิต": "Withdraw at most {amount} credits",
+  "ถอนได้สูงสุด {max} เครดิต": "You can withdraw at most {max} credits.",
+  "ฝากได้ไม่เกิน {amount} เครดิต": "Deposit at most {amount} credits",
+  "โปร {title} ฝากได้ไม่เกิน ${amount} ลดยอดฝาก หรือเลือกไม่รับโปร": "{title} takes a deposit of at most ${amount}: lower the amount or choose no promotion",
+  "โปรนี้ฝากได้ไม่เกิน ${amount}": "This promotion takes a deposit of at most ${amount}",
+  "ฝากแรก": "First deposit",
+  "เฉพาะยอดฝากแรกของบัญชี": "Your account's first deposit only",
 };
 
 export default messages;

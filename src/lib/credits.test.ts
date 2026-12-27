@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { withdrawUnderCap } from "./credits";
+import { withdrawLeast, withdrawUnderCap } from "./credits";
 
 // Stored units: hundredths of a credit (500 credits = 50000).
 const limits = { min: 60_00, max: 50_000_00, left: null };
@@ -37,7 +37,15 @@ describe("withdrawing everything under a withdrawal cap (อั้นถอน)"
     expect(withdrawUnderCap(40_00, null, limits)).toEqual({ ok: false, short: "balance" });
   });
 
-  test("down to the cent: less than 0.1 credit stays in the wallet, above the room or not", () => {
-    expect(withdrawUnderCap(500_09, 500_05, limits)).toEqual({ ok: true, units: 500_00, capped: null, cut: 4 });
+  test("in $0.10 steps: less than one credit stays in the wallet, above the room or not", () => {
+    expect(withdrawUnderCap(500_90, 500_50, limits)).toEqual({ ok: true, units: 500_00, capped: null, cut: 40 });
+    // 71.3 credits pay $7.10: the 0.3 credit stays.
+    expect(withdrawUnderCap(71_30, null, limits)).toEqual({ ok: true, units: 71_00, capped: null, cut: 0 });
   });
+});
+
+test("the least a withdrawal can be: the minimum set, up to a whole $0.10 step, never under one step", () => {
+  expect(withdrawLeast(60_00)).toBe(60_00);
+  expect(withdrawLeast(60_50)).toBe(61_00);
+  expect(withdrawLeast(0)).toBe(1_00);
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gamepad2, Gift, History, KeyRound, Send, Sparkles, UserPlus, type LucideIcon } from "lucide-react";
-import { CREDITS_PER_DOLLAR, formatDollars } from "@/lib/credits";
+import { CREDITS_PER_DOLLAR, WITHDRAW_STEP, formatCredits, formatDollars, withdrawableUnits, withdrawLeast } from "@/lib/credits";
 import type { ReactNode } from "react";
 import type { GameIconName } from "@/components/game-icon";
 import { useI18n } from "@/i18n/client";
@@ -52,6 +52,8 @@ export interface HelpItem {
 /** Satang as baht, whole unless there are satang: 50000 → "฿500" */
 const creditsOf = (t: (key: string, vars?: Record<string, string | number>) => string) => (satang: number) =>
   t("{amount} เครดิต", { amount: formatMoney(satang / 100, satang % 100 === 0 ? 0 : 2) });
+/** A balance a withdrawal leaves a remainder of: 71 steps and 3 tenths of one (71.3 credits at $1 = 10 credits). */
+const WITHDRAW_EXAMPLE = WITHDRAW_STEP * 71 + (WITHDRAW_STEP * 3) / 10;
 /** Basis points as a percentage: 80 → "0.8", 500 → "5" */
 const pct = (bp: number) => String(Math.round(bp) / 100);
 const gold = (value: ReactNode) => <strong className="font-semibold whitespace-nowrap text-gold-300 tabular-nums">{value}</strong>;
@@ -186,14 +188,25 @@ export function useHelpItems(): HelpItem[] {
     item("withdraw-how", "withdraw", "ถอนเงินยังไง ได้เงินเมื่อไร", () => ({
       blocks: [
         { kind: "p", node: say("กด “ถอนทั้งหมด” ที่หน้าฝาก-ถอน ระบบถอนเครดิตทั้งหมดในกระเป๋าหลัก เงินโอนเข้าบัญชีที่ผูกไว้เท่านั้น และแจ้งให้ทราบทันทีเมื่อโอนแล้ว ถ้ามีเครดิตใน Pussy888 หรือ 918Kiss โยกกลับกระเป๋าหลักก่อน") },
+        // Withdrawals go out in whole $0.10 steps (lib/credits WITHDRAW_STEP): 71.3 credits withdraw 71 ($7.10).
+        {
+          kind: "p",
+          node: say("ยอดถอนนับทีละ {usd} ({step} เครดิต) เศษที่ไม่ถึงจะอยู่ในกระเป๋าต่อ เช่น มี {have} ถอนได้ {take} ({takeUsd})", {
+            usd: formatDollars(WITHDRAW_STEP),
+            step: formatCredits(WITHDRAW_STEP),
+            have: t("{n} เครดิต", { n: formatCredits(WITHDRAW_EXAMPLE) }),
+            take: t("{n} เครดิต", { n: formatCredits(withdrawableUnits(WITHDRAW_EXAMPLE)) }),
+            takeUsd: formatDollars(withdrawableUnits(WITHDRAW_EXAMPLE)),
+          }),
+        },
         ...(wallet
           ? [
               {
                 kind: "p" as const,
                 node: say("ขั้นต่ำ {min} ({minUsd}) สูงสุดครั้งละ {max} ({maxUsd}) ยอดที่เกินถอนได้ครั้งถัดไป วันละ {n} ครั้ง", {
-                  min: baht(wallet.withdrawMin),
+                  min: baht(withdrawLeast(wallet.withdrawMin)),
                   max: baht(wallet.withdrawMax),
-                  minUsd: formatDollars(wallet.withdrawMin),
+                  minUsd: formatDollars(withdrawLeast(wallet.withdrawMin)),
                   maxUsd: formatDollars(wallet.withdrawMax),
                   n: wallet.withdrawPerDay,
                 }),
