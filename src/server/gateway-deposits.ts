@@ -302,7 +302,8 @@ export async function createGatewayDeposit(
       ).lastId;
       // Its number is the reference the gateway knows it by.
       await numberRequest("DP", made, now, ref);
-      // What the member typed, kept to show staff (never counted: the QR's amount is the deposit). Migration 41.
+      // What the member typed (migration 41): shown to staff, and a promotion is judged on it (payments/rules askedAmount);
+      // the QR's amount is what is credited.
       await tolerateMissingColumn(() => run("UPDATE deposits SET requested_amount = amount WHERE id = ?", made), undefined);
       return made;
     });
