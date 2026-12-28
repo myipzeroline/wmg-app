@@ -100,6 +100,8 @@ export interface Promotion {
   withdrawCapX: number;
   /** a fixed most withdrawn under it (stored units; 0: none); with the multiple too, the tighter applies */
   withdrawCapMax: number;
+  /** the most a deposit may be to take it (stored units; 0: none); the same as the minimum: that amount only (lib/promo-offer) */
+  maxDeposit: number;
   /** only with the member's first deposit */
   firstDepositOnly: boolean;
   /** picture reference (src/lib/media-ref), or null */
@@ -134,6 +136,8 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
       /** its migration 44 */
       withdraw_cap_max?: number;
       first_deposit_only?: number;
+      /** its migration 45 */
+      max_deposit?: number;
       i18n: string | null;
       image: string | null;
     }>(
@@ -159,6 +163,7 @@ export async function getPromotions(locale: Locale): Promise<Promotion[]> {
         streakDays: Number(r.streak_days ?? 0),
         withdrawCapX: capsOn ? Number(r.withdraw_cap_x ?? 0) : 0,
         withdrawCapMax: capsOn ? Number(r.withdraw_cap_max ?? 0) : 0,
+        maxDeposit: Number(r.max_deposit ?? 0),
         firstDepositOnly: Number(r.first_deposit_only ?? 0) === 1,
         image: isImageRef(r.image) ? r.image : null,
       };

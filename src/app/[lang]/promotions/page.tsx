@@ -7,6 +7,7 @@ import { languageAlternates, localizePath } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
 import { formatCredits } from "@/lib/credits";
 import { exampleDeposit } from "@/lib/promo-example";
+import { depositMost, exactDeposit } from "@/lib/promo-offer";
 import { clockText } from "@/lib/promo-rules";
 import { getPromotions, type Promotion } from "@/server/public";
 import { ArtImage } from "@/lib/theme-art-context";
@@ -43,12 +44,18 @@ export default async function PromotionsPage() {
       p.streakDays > 0 ? t("ฝากทุกวันติดต่อกัน {n} วัน รับโบนัสในวันที่ {n}", { n: p.streakDays }) : null,
       p.bonusPercent > 0 ? t("โบนัส {pct}%", { pct: p.bonusPercent }) : null,
       p.bonusPercent > 0 && p.maxBonus > 0 ? t("สูงสุด {amount} เครดิต", { amount: baht(p.maxBonus) }) : null,
-      p.minDeposit > 0 ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit) }) : null,
+      // The one amount it takes (its minimum and most deposit the same), else its minimum.
+      exactDeposit(p) !== null
+        ? t("ฝาก {amount} เครดิตพอดีเท่านั้น", { amount: baht(p.minDeposit) })
+        : p.minDeposit > 0
+          ? t("ฝากขั้นต่ำ {amount} เครดิต", { amount: baht(p.minDeposit) })
+          : null,
       p.bonusPercent > 0 && p.turnoverX > 0 ? t("เทิร์น {x} เท่าของยอดฝาก+โบนัส", { x: p.turnoverX }) : null,
       p.bonusPercent > 0 && p.withdrawCapX > 0 ? t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX }) : null,
       p.bonusPercent > 0 && p.withdrawCapMax > 0 ? t("ถอนได้สูงสุด {amount} เครดิต", { amount: baht(p.withdrawCapMax) }) : null,
-      // A deposit above the fixed most takes no promotion: its cap would cut the member's own money (rules/credit-guard).
-      p.bonusPercent > 0 && p.withdrawCapMax > 0 ? t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: baht(p.withdrawCapMax) }) : null,
+      // A deposit above its most deposit, or its fixed most (whose cap would cut the member's own money), takes no
+      // promotion (lib/promo-offer depositMost).
+      p.bonusPercent > 0 && depositMost(p) > 0 && exactDeposit(p) === null ? t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: baht(depositMost(p)) }) : null,
       p.firstDepositOnly ? t("เฉพาะยอดฝากแรกของบัญชี") : null,
       p.oncePerUser ? t("รับได้ครั้งเดียวต่อบัญชี") : null,
     ].filter((x): x is string => x !== null);

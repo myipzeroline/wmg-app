@@ -12,7 +12,8 @@ import { memberGroupOf, receivingAccounts, takenToday, type ReceivingAccount } f
 import { capApplies, groupsMatter, isFull, readDepositRules, skipReason, type DepositRules } from "@/server/rules/deposit-accounts";
 import { InsufficientFundsError, move } from "@/server/wallet";
 import { gameCredit, giveCredit, guarded, guardSettings, type Guard } from "@/server/credit-guard";
-import { bonusBlocked, capCut, depositBlocked, depositOverMost, guardState, sourceOn, withdrawCap, type GuardSettings, type GuardSource } from "@/server/rules/credit-guard";
+import { bonusBlocked, capCut, depositBlocked, guardState, sourceOn, withdrawCap, type GuardSettings, type GuardSource } from "@/server/rules/credit-guard";
+import { promoAmountProblem } from "@/lib/promo-offer";
 import { levelOf, withdrawnSince } from "@/server/levels";
 import { numberRequest } from "@/server/request-refs";
 import { balancesOf, inFlight, moveLock, openMoves, syncMemberDays } from "@/server/transfer-games";
@@ -99,6 +100,8 @@ interface PromotionRow {
   /** its migration 44: only with a member's first deposit; a fixed withdrawal most (stored units, 0: none) */
   first_deposit_only?: number;
   withdraw_cap_max?: number;
+  /** its migration 45: the most a deposit may be to take it (stored units, 0: none; the same as the minimum: that amount only) */
+  max_deposit?: number;
   active: number;
 }
 
@@ -182,12 +185,18 @@ export async function promotionProblem(userId: number, promotionId: number, amou
   const p = await q1<PromotionRow>("SELECT * FROM promotions WHERE id = ?", promotionId);
   if (!p || !p.active) return fail("โปรโมชั่นนี้ปิดแล้ว");
   if (p.bonus_percent <= 0) return fail("โปรโมชั่นนี้ไม่ได้ให้โบนัสเงินฝาก");
-  if (amount < Number(p.min_deposit)) return fail("โปรนี้ต้องฝากขั้นต่ำ ${amount}", { amount: usd(Number(p.min_deposit)) });
-  // A fixed withdrawal most under the deposit would cut the member's own money at withdrawal: no promotion for it, while
-  // the guard keeps caps for promotions (rules/credit-guard depositOverMost). A bank transfer's tail comes after: what
-  // the member asks for is what is checked (the back office allows the tail as it credits).
+  // The deposits it takes (lib/promo-offer promoAmountProblem, as the back office judges them): from its minimum to its
+  // most deposit (that amount only when the two are the same), and never over a fixed withdrawal most, which would cut
+  // the member's own money at withdrawal (only while the guard keeps caps for promotions). A bank transfer's tail comes
+  // after: what the member asks for is what is checked (the back office allows the tail as it credits).
+  const min = Number(p.min_deposit);
+  const maxDeposit = Number(p.max_deposit ?? 0);
   const most = sourceOn(await guardSettings(), "promotion") ? Number(p.withdraw_cap_max ?? 0) : 0;
-  if (depositOverMost(amount, most)) return fail("โปรนี้ฝากได้ไม่เกิน ${amount}", { amount: usd(most) });
+  const fit = promoAmountProblem(amount, { minDeposit: min, maxDeposit, withdrawCapMax: most });
+  if (fit === "exact") return fail("โปรนี้ต้องฝาก ${amount} พอดีเท่านั้น", { amount: usd(min) });
+  if (fit === "min") return fail("โปรนี้ต้องฝากขั้นต่ำ ${amount}", { amount: usd(min) });
+  if (fit === "max") return fail("โปรนี้ฝากได้ไม่เกิน ${amount}", { amount: usd(maxDeposit) });
+  if (fit === "most") return fail("โปรนี้ฝากได้ไม่เกิน ${amount}", { amount: usd(most) });
   if (p.once_per_user && (await q1("SELECT 1 FROM promotion_claims WHERE user_id = ? AND promotion_id = ?", userId, promotionId))) return fail("คุณรับโปรโมชั่นนี้ไปแล้ว");
   // Only with the member's first deposit: none of theirs credited yet (the back office checks again as it credits).
   if (Number(p.first_deposit_only ?? 0) === 1 && (await q1("SELECT 1 AS x FROM deposits WHERE user_id = ? AND status = 'approved' LIMIT 1", userId))) {

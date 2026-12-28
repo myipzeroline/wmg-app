@@ -1306,6 +1306,10 @@ const messages: Messages = {
   "ฝากได้ไม่เกิน {amount} เครดิต": "Deposit at most {amount} credits",
   "โปร {title} ฝากได้ไม่เกิน ${amount} ลดยอดฝาก หรือเลือกไม่รับโปร": "{title} takes a deposit of at most ${amount}: lower the amount or choose no promotion",
   "โปรนี้ฝากได้ไม่เกิน ${amount}": "This promotion takes a deposit of at most ${amount}",
+  "ในบัญชีของคุณยังมีเครดิตคงเหลือ {credit} เครดิต จะไม่ได้รับโบนัสหากยืนยันการทำรายการ คุณต้องการยืนยันการทำรายการหรือไม่": "Your account still has {credit} credits left, so you won't get the bonus if you go ahead. Do you want to go ahead?",
+  "โปร {title} ต้องฝาก ${amount} พอดีเท่านั้น เปลี่ยนยอดฝาก หรือเลือกไม่รับโปร": "{title} takes a deposit of exactly ${amount}: change the amount or choose no promotion",
+  "โปรนี้ต้องฝาก ${amount} พอดีเท่านั้น": "This promotion takes a deposit of exactly ${amount}",
+  "ฝาก {amount} เครดิตพอดีเท่านั้น": "Deposit exactly {amount} credits",
   "ฝากแรก": "First deposit",
   "เฉพาะยอดฝากแรกของบัญชี": "Your account's first deposit only",
 };

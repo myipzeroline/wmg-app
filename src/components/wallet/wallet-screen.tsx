@@ -32,7 +32,7 @@ import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type Keyb
 import { toast } from "sonner";
 import { popup, type PopupInput } from "@/lib/popup";
 import { useI18n } from "@/i18n/client";
-import { promoBlock, promoSoon } from "@/lib/promo-offer";
+import { depositMost, exactDeposit, promoAmountProblem, promoBlock, promoSoon } from "@/lib/promo-offer";
 import { PushNudge } from "../push-setting";
 import { accountDigits, cx, formatAccountNo, formatCountdown, formatMoney } from "@/lib/format";
 import { useTier } from "@/lib/levels";
@@ -63,7 +63,6 @@ import {
 } from "@/server/actions";
 import type { Promotion } from "@/server/public";
 import { BANKS, BANK_NAMES, BANK_SHORT } from "@/server/rules/banks";
-import { depositOverMost } from "@/server/rules/credit-guard";
 import { BankLogo } from "@/components/bank-logo";
 import { ArtImage } from "@/lib/theme-art-context";
 import { Credits } from "@/components/credits";
@@ -401,11 +400,19 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
   // What the member could take soon: a happy hour later today, a streak under way, a birthday to enter
   const soon = promotions.filter((p) => p.bonusPercent > 0 && p.id !== wantedPromo?.id && !bonusPromos.includes(p) && promoSoon(p, member, now)).slice(0, 3);
   const [promotionId, setPromotionId] = useState<number | null>(() => (bonusPromos.some((p) => p.id === wanted) ? wanted : null));
-  // A promotion with a fixed withdrawal most takes a deposit up to it (rules/credit-guard depositOverMost): said as the
-  // amount is typed, and the deposit isn't made with it until the amount or the choice changes. The server checks too.
+  // A promotion takes the deposits its rules allow (lib/promo-offer promoAmountProblem): not the one amount it takes, or
+  // over its most deposit or its fixed withdrawal most, is said as the amount is typed, and the deposit isn't made with
+  // it until the amount or the choice changes (under its minimum the server says so, as before). The server checks too.
   const chosen = bonusPromos.find((p) => p.id === promotionId) ?? null;
   const typed = unitsTyped(amount);
-  const tooMuch = chosen !== null && typed !== null && depositOverMost(typed, chosen.withdrawCapMax);
+  const misfit = chosen !== null && typed !== null ? promoAmountProblem(typed, chosen) : null;
+  const promoHeld = misfit !== null && misfit !== "min";
+  // Came for a promotion (its button: /wallet?promo=…) with credit at or above the line: it can't be taken now, so the
+  // member is asked before a deposit without it is made (the server refuses one with it).
+  const lineAsk = overLine && wantedPromo !== undefined;
+  const goAhead = () =>
+    !lineAsk ||
+    window.confirm(t("ในบัญชีของคุณยังมีเครดิตคงเหลือ {credit} เครดิต จะไม่ได้รับโบนัสหากยืนยันการทำรายการ คุณต้องการยืนยันการทำรายการหรือไม่", { credit: creditsText(credit) }));
   const options = member.depositOptions;
   const [picked, setPicked] = useState<Method>("gateway");
   const method: Method = options.gateway && (picked === "gateway" || !options.bank) ? "gateway" : "bank";
@@ -429,9 +436,11 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
         <p className="rounded-xl border border-velvet-700 bg-velvet-950 px-3 py-2.5 text-sm text-mist">{t(notYours.message, { title: wantedPromo.title, ...notYours.vars })}</p>
       ) : null}
       <PromoPicker promos={bonusPromos} value={promotionId} onChange={setPromotionId} />
-      {tooMuch && chosen ? (
+      {promoHeld && chosen ? (
         <p role="alert" className="text-sm text-coral text-pretty">
-          {t("โปร {title} ฝากได้ไม่เกิน ${amount} ลดยอดฝาก หรือเลือกไม่รับโปร", { title: chosen.title, amount: usd(chosen.withdrawCapMax) })}
+          {misfit === "exact"
+            ? t("โปร {title} ต้องฝาก ${amount} พอดีเท่านั้น เปลี่ยนยอดฝาก หรือเลือกไม่รับโปร", { title: chosen.title, amount: usd(chosen.minDeposit) })
+            : t("โปร {title} ฝากได้ไม่เกิน ${amount} ลดยอดฝาก หรือเลือกไม่รับโปร", { title: chosen.title, amount: usd(misfit === "max" ? chosen.maxDeposit : chosen.withdrawCapMax) })}
         </p>
       ) : null}
       {soon.length > 0 ? (
@@ -453,12 +462,13 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (tooMuch) return;
+    if (promoHeld) return;
     const value = Number(amount);
     if (!Number.isInteger(value) || value <= 0) {
       toast.error(t("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง"));
       return;
     }
+    if (!goAhead()) return;
     void run("create", () => createDepositAction({ amount: value, promotionId }));
   }
 
@@ -510,7 +520,8 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
             setAmount={setAmount}
             promotionId={promotionId}
             promoPicker={promoPicker}
-            promoHeld={tooMuch}
+            promoHeld={promoHeld}
+            confirmFirst={goAhead}
             busy={busy}
             run={run}
           />
@@ -534,7 +545,7 @@ function DepositCard({ member, promotions }: { member: Member; promotions: Promo
               }
             />
             {promoPicker}
-            <button type="submit" disabled={busy !== null || tooMuch} className="btn btn-lg btn-gold w-full">
+            <button type="submit" disabled={busy !== null || promoHeld} className="btn btn-lg btn-gold w-full">
               {busy === "create" ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ArrowDownToLine className="size-5" aria-hidden />}
               {t("สร้างรายการฝาก")}
             </button>
@@ -664,11 +675,15 @@ function PromoPicker({ promos, value, onChange }: { promos: Promotion[]; value: 
             <span className="block text-xs text-mist">
               {t("โบนัส {pct}%", { pct: p.bonusPercent })}
               {p.maxBonus > 0 ? ` · ${t("สูงสุด {amount} เครดิต", { amount: formatCredits(p.maxBonus) })}` : ""}
-              {p.minDeposit > 0 ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: formatCredits(p.minDeposit) })}` : ""}
+              {exactDeposit(p) !== null
+                ? ` · ${t("ฝาก {amount} เครดิตพอดีเท่านั้น", { amount: formatCredits(p.minDeposit) })}`
+                : p.minDeposit > 0
+                  ? ` · ${t("ฝากขั้นต่ำ {amount} เครดิต", { amount: formatCredits(p.minDeposit) })}`
+                  : ""}
               {p.turnoverX > 0 ? ` · ${t("ทำยอดเล่น {x} เท่าก่อนถอน", { x: p.turnoverX })}` : ""}
               {p.withdrawCapX > 0 ? ` · ${t("ถอนได้สูงสุด {x} เท่าของยอดฝาก", { x: p.withdrawCapX })}` : ""}
               {p.withdrawCapMax > 0 ? ` · ${t("ถอนได้สูงสุด {amount} เครดิต", { amount: formatCredits(p.withdrawCapMax) })}` : ""}
-              {p.withdrawCapMax > 0 ? ` · ${t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: formatCredits(p.withdrawCapMax) })}` : ""}
+              {depositMost(p) > 0 && exactDeposit(p) === null ? ` · ${t("ฝากได้ไม่เกิน {amount} เครดิต", { amount: formatCredits(depositMost(p)) })}` : ""}
             </span>
           </span>
         </label>
@@ -716,6 +731,7 @@ function QrDepositForm({
   promotionId,
   promoPicker,
   promoHeld = false,
+  confirmFirst,
   busy,
   run,
 }: {
@@ -727,6 +743,8 @@ function QrDepositForm({
   promoPicker: ReactNode;
   /** the chosen promotion doesn't take this amount (said under the picker): nothing is sent */
   promoHeld?: boolean;
+  /** asked just before the deposit is made; false: nothing is sent (the member came for a promotion they can't take now) */
+  confirmFirst?: () => boolean;
   busy: string | null;
   run: ReturnType<typeof useRun>["run"];
 }) {
@@ -749,6 +767,7 @@ function QrDepositForm({
       return;
     }
     if (promoHeld) return;
+    if (confirmFirst && !confirmFirst()) return;
     void run("qr", () => createGatewayDepositAction({ amount, promotionId, lang: locale, channel }), (r) => window.location.assign(r.data.payUrl));
   }
 

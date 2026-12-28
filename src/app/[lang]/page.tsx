@@ -25,7 +25,7 @@ import { getThemeId } from "@/server/theme";
 /** The offer the top of the page leads with (lib/promo-offer): a first-deposit promotion, else a once-per-member one. */
 function firstDepositOffer(promotions: Promotion[]): FirstDepositOffer | null {
   const p = pickFirstDepositOffer(promotions);
-  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX, withdrawCapX: p.withdrawCapX, withdrawCapMax: p.withdrawCapMax } : null;
+  return p ? { percent: p.bonusPercent, maxBonus: p.maxBonus, minDeposit: p.minDeposit, turnoverX: p.turnoverX, withdrawCapX: p.withdrawCapX, withdrawCapMax: p.withdrawCapMax, maxDeposit: p.maxDeposit } : null;
 }
 
 export async function generateMetadata(): Promise<Metadata> {
