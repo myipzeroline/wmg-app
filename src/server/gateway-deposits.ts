@@ -1,12 +1,12 @@
 import "server-only";
 import { centsOfUnits, isWholeCents } from "@/lib/credits";
 import { uuidv7 } from "@/lib/uuid";
-import { q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
+import { q, q1, run, tolerateMissingColumn, tolerateMissingTable, tx, withLock } from "@/server/db";
 import { numberRequest } from "@/server/request-refs";
 import { depositHoldFail, fail, promotionProblem, type Fail } from "@/server/finance";
 import { BLOCKED_MESSAGE, memberBlocked } from "@/server/blocklist";
 import { gatewayById, gatewaysForMember, type Gateway } from "@/server/payments/gateways";
-import { memberChannels, siteAccountOf } from "@/server/payments/channels";
+import { memberChannels, siteAccountOf, type GatewayChannel, type MemberChannel } from "@/server/payments/channels";
 import { providerOf, type CreateOutcome, type Payin, type Provider } from "@/server/payments/providers";
 import { closeEnough } from "@/server/payments/rules";
 import { imageSrc } from "@/lib/media-ref";
@@ -54,15 +54,26 @@ function limitsOf(gw: Gateway, provider: Provider, site: { depositMin: number; d
   return { min, max: Math.max(min, max) };
 }
 
+/** Of the site bank accounts the gateway's accounts pay into, those in use: switched on and not removed. */
+async function siteAccountsOn(channels: GatewayChannel[]): Promise<number[]> {
+  const linked = [...new Set(channels.flatMap((c) => (c.bankAccountId === null ? [] : [c.bankAccountId])))];
+  if (linked.length === 0) return [];
+  const rows = await q<{ id: number }>("SELECT id FROM bank_accounts WHERE id IN (?) AND active = 1 AND archived_at IS NULL", linked);
+  return rows.map((r) => Number(r.id));
+}
+
 /**
- * The gateway this member pays through (first choice), when there is one they may use. One whose channels staff
- * set (abateleg's ABA and Woori accounts) is usable only while one of them is shown and ready.
+ * The gateway this member pays through (first choice), when there is one they may use, with the banks they can pick.
+ * One whose channels staff set (abateleg's ABA and Woori accounts) is usable only while one of them is shown, ready,
+ * and paying into no site bank account or one in use.
  */
-async function gatewayFor(phone: string | null): Promise<{ gw: Gateway; provider: Provider } | null> {
+async function gatewayFor(phone: string | null): Promise<{ gw: Gateway; provider: Provider; channels: MemberChannel[] } | null> {
   const gw = (await tolerateMissingTable(() => gatewaysForMember(phone), []))[0];
   const provider = gw ? providerOf(gw.provider) : null;
-  if (gw && gw.channels.length > 0 && memberChannels(gw.channels).length === 0) return null;
-  return gw?.creds && provider ? { gw, provider } : null;
+  if (!gw?.creds || !provider) return null;
+  const channels = memberChannels(gw.channels, await siteAccountsOn(gw.channels));
+  if (gw.channels.length > 0 && channels.length === 0) return null;
+  return { gw, provider, channels };
 }
 
 /** A gateway's logo for the screen: the one staff uploaded, else the provider's own (public/gateways). */
@@ -102,7 +113,7 @@ export async function depositOptions(_userId: number, phone: string | null): Pro
           ...limitsOf(found.gw, found.provider, (await getSettings()).wallet),
           logo: gatewayLogoSrc(found.provider, found.gw.logo),
           wordmark: gatewayWordmarkSrc(found.provider),
-          channels: memberChannels(found.gw.channels).map((c) => ({ bank: c.bank })),
+          channels: found.channels.map((c) => ({ bank: c.bank })),
         }
       : null,
     bank,
@@ -265,7 +276,7 @@ export async function createGatewayDeposit(
 
     const found = await gatewayFor(phone);
     if (!found) return fail("ตอนนี้ยังฝากเงินไม่ได้ กรุณาติดต่อแอดมิน");
-    const { gw, provider } = found;
+    const { gw, provider, channels } = found;
     if (!provider.platformOf(bank_code)) return fail("ธนาคารของคุณยังฝากผ่าน QR ไม่ได้ ใช้การโอนผ่านบัญชีธนาคารแทน");
     const limits = limitsOf(gw, provider, (await getSettings()).wallet);
     if (!isWholeCents(amount) || amount <= 0) return fail("กรอกจำนวนเงินเป็นดอลลาร์ ทศนิยมไม่เกิน 2 ตำแหน่ง");
@@ -277,7 +288,6 @@ export async function createGatewayDeposit(
       if (problem) return problem;
     }
     // A gateway with several banks (abateleg: ABA, Woori): the payment goes to the bank the member chose.
-    const channels = memberChannels(gw.channels);
     const chosen = channels.length === 0 ? null : (channels.find((c) => c.bank === channel) ?? (channels.length === 1 && !channel ? channels[0] : null));
     if (channels.length > 0 && !chosen) return fail("เลือกธนาคารที่จะโอนเข้าก่อน");
 
