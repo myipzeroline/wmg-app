@@ -72,7 +72,7 @@ export function maskPhone(phone: string | null | undefined): string {
 export const BANK_NAMES: Record<string, string> = {
   aba: "ABA Bank",
   acleda: "ACLEDA Bank",
-  wing: "Wing Bank (Cambodia)",
+  wing: "Wing Bank",
   canadia: "Canadia Bank",
   prasac: "KB Prasac Bank",
   sathapana: "Sathapana Bank",
@@ -80,16 +80,16 @@ export const BANK_NAMES: Record<string, string> = {
   cpbank: "Cambodia Post Bank",
   ppcb: "PPCBank",
   chipmong: "Chip Mong Bank",
-  woori: "Woori Bank (Cambodia)",
+  woori: "Woori Bank",
   ftb: "FTB Bank",
   vattanac: "Vattanac Bank",
   phillip: "Phillip Bank",
-  maybank: "Maybank (Cambodia)",
+  maybank: "Maybank",
   cimb: "CIMB Bank",
-  shinhan: "Shinhan Bank (Cambodia)",
+  shinhan: "Shinhan Bank",
   jtrust: "J Trust Royal Bank",
-  rhb: "RHB Bank (Cambodia)",
-  bred: "BRED Bank (Cambodia)",
+  rhb: "RHB Bank",
+  bred: "BRED Bank",
 };
 
 /** Short names for the bank picker's tiles, the same in every language. */
