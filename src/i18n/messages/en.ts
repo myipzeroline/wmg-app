@@ -1221,6 +1221,7 @@ const messages: Messages = {
   "รหัสผ่านนี้พนักงานตั้งให้ ตั้งรหัสผ่านของคุณเองก่อนเริ่มเล่น": "Our staff set this password. Set one of your own before you play.",
   // deposit channels (ABA, Woori)
   "เลือกธนาคารที่จะโอนเข้า": "Pick the bank to pay into",
+  "ธนาคารที่จะโอนเข้า": "The bank you pay into",
   "เลือกธนาคารที่จะโอนเข้าก่อน": "Pick the bank to pay into first",
   // notes the apps write on deposits and the ledger, shown in history (server/history.ts)
   "ครบทุกสนาม จบในเว็บเดียว สล็อต คาสิโน กีฬา ยิงปลา บัญชีเดียวเล่นได้ทุกค่าย สมัครด้วยเบอร์มือถือ": "Every game in one site: slots, casino, sports and fishing. One account plays every provider. Sign up with your phone number.",

@@ -750,8 +750,10 @@ function QrDepositForm({
 }) {
   const { t, locale } = useI18n();
   const channels = limits.channels ?? [];
-  // The bank the money goes to (ABA or Woori); any bank's app can pay its KHQR.
+  // The bank the money goes to (ABA or Woori); any bank's app can pay its KHQR. Shown even when it is the only one
+  // (staff hid the others), so the member still sees where they pay.
   const [channel, setChannel] = useState<string | null>(channels[0]?.bank ?? null);
+  const bankLabel = channels.length > 1 ? t("เลือกธนาคารที่จะโอนเข้า") : t("ธนาคารที่จะโอนเข้า");
   const min = centsOfUnits(limits.min) / 100;
   const max = centsOfUnits(limits.max) / 100;
   const units = unitsTyped(amount);
@@ -773,9 +775,9 @@ function QrDepositForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      {channels.length > 1 ? (
-        <div role="group" aria-label={t("เลือกธนาคารที่จะโอนเข้า")} className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium text-cream">{t("เลือกธนาคารที่จะโอนเข้า")}</p>
+      {channels.length > 0 ? (
+        <div role="group" aria-label={bankLabel} className="flex flex-col gap-1.5">
+          <p className="text-sm font-medium text-cream">{bankLabel}</p>
           <div className="grid grid-cols-2 gap-2">
             {channels.map((c) => (
               <button
