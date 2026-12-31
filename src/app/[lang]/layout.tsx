@@ -16,6 +16,7 @@ import { LOCALES, LOCALE_INFO } from "@/i18n/config";
 import { getI18n, getMessages } from "@/i18n/server";
 import { InAppGate } from "@/components/in-app-gate";
 import { INSTALL_INIT_SCRIPT } from "@/lib/install-script";
+import { LEGACY_COLORS_SCRIPT } from "@/lib/legacy-colors";
 import { MEMBER_INIT_SCRIPT } from "@/lib/member-hint";
 import { MOTION_INIT_SCRIPT } from "@/lib/motion-script";
 import { SITE } from "@/lib/site";
@@ -102,6 +103,8 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   return (
     <html lang={locale} className={fontVariables} data-theme={theme} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
+        {/* The theme's colours for iOS 15 Safari (iPhone 6s, 7, SE), which cannot read them; other browsers load nothing */}
+        <script dangerouslySetInnerHTML={{ __html: LEGACY_COLORS_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: MOTION_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: INSTALL_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: MEMBER_INIT_SCRIPT }} />

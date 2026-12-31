@@ -48,11 +48,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Words to break a line between, in any of the site's languages (Khmer, like Thai, has no spaces). */
-function words(text: string): string[] {
+/**
+ * Words to break a line between, in any of the site's languages (Khmer, like Thai, has no spaces). Without
+ * Intl.Segmenter, each piece runs up to and takes one space. (Not a split on a lookbehind: Safari before 16.4 cannot
+ * read one, and refuses the whole script file it sits in.)
+ */
+export function words(text: string): string[] {
   const Segmenter = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter })
     .Segmenter;
-  if (!Segmenter) return text.split(/(?<=\s)/);
+  if (!Segmenter) return text.match(/\S*\s|\S+/g) ?? [];
   return [
     ...new Segmenter(undefined, { granularity: "word" }).segment(text),
   ].map((s) => s.segment);
@@ -108,7 +112,18 @@ function roundRect(
   r: number,
 ) {
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  // Safari before 16 has no roundRect: the same outline from four corner arcs
+  const c = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + c, y);
+  ctx.arcTo(x + w, y, x + w, y + h, c);
+  ctx.arcTo(x + w, y + h, x, y + h, c);
+  ctx.arcTo(x, y + h, x, y, c);
+  ctx.arcTo(x, y, x + w, y, c);
+  ctx.closePath();
 }
 
 /** Night stage: a floodlit navy centre, pale light rays fanning out from it, dark edges, and a thin gold frame. */

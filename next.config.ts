@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
     const keep = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
     return [
       ...["banks", "brand", "emoji", "games", "gateways", "theme-art"].map((dir) => ({ source: `/${dir}/:path*`, headers: keep })),
+      // Old iPhones' colours (lib/legacy-colors): the page waits for it, so it is kept too; its address carries a version.
+      { source: "/legacy-colors.js", headers: keep },
       // The service worker (phone notifications) is checked for a new version on every visit.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];

@@ -1366,6 +1366,9 @@
      the emoji, and a fine gold frame inside the edge. */
   .promo {
     isolation: isolate;
+    /* Half the slide's width (the carousel's min-h-[50cqi], which wins wherever container units work), for iOS 15
+       Safari, which has none: without it a picture-only slide has no height there and the banners vanish. */
+    min-height: calc(min(50vw, 15rem) - 1rem);
   }
 
   .promo::before {
