@@ -15,8 +15,10 @@ import { I18nProvider } from "@/i18n/client";
 import { LOCALES, LOCALE_INFO } from "@/i18n/config";
 import { getI18n, getMessages } from "@/i18n/server";
 import { InAppGate } from "@/components/in-app-gate";
+import { OldBrowserNotice } from "@/components/old-browser-notice";
 import { INSTALL_INIT_SCRIPT } from "@/lib/install-script";
 import { LEGACY_COLORS_SCRIPT } from "@/lib/legacy-colors";
+import { OLD_BROWSER_SCRIPT, OLD_BROWSER_STYLE } from "@/lib/old-browser";
 import { MEMBER_INIT_SCRIPT } from "@/lib/member-hint";
 import { MOTION_INIT_SCRIPT } from "@/lib/motion-script";
 import { SITE } from "@/lib/site";
@@ -103,6 +105,9 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
   return (
     <html lang={locale} className={fontVariables} data-theme={theme} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
+        {/* A phone too old to run the site (no cascade layers: iOS before 15.4, Chrome before 99) sees only the notice below */}
+        <style dangerouslySetInnerHTML={{ __html: OLD_BROWSER_STYLE }} />
+        <script dangerouslySetInnerHTML={{ __html: OLD_BROWSER_SCRIPT }} />
         {/* The theme's colours for iOS 15 Safari (iPhone 6s, 7, SE), which cannot read them; other browsers load nothing */}
         <script dangerouslySetInnerHTML={{ __html: LEGACY_COLORS_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: MOTION_INIT_SCRIPT }} />
@@ -110,6 +115,7 @@ export default async function RootLayout({ children }: LayoutProps<"/[lang]">) {
         <script dangerouslySetInnerHTML={{ __html: MEMBER_INIT_SCRIPT }} />
       </head>
       <body>
+        <OldBrowserNotice t={t} telegram={siteInfo?.telegram ?? ""} />
         <I18nProvider locale={locale} messages={messages}>
           <InAppGate>
           <SiteInfoProvider value={siteInfo}>

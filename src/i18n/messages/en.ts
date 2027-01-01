@@ -1313,6 +1313,13 @@ const messages: Messages = {
   "ฝาก {amount} เครดิตพอดีเท่านั้น": "Deposit exactly {amount} credits",
   "ฝากแรก": "First deposit",
   "เฉพาะยอดฝากแรกของบัญชี": "Your account's first deposit only",
+  // a phone too old to run the site (components/old-browser-notice.tsx, lib/old-browser.ts)
+  "เบราว์เซอร์ในเครื่องนี้เก่าเกินไป": "This device's browser is too old",
+  "เว็บเปิดในเครื่องนี้ไม่ได้ อัปเดตตามนี้แล้วเปิดใหม่อีกครั้ง": "The site can't open on this device. Update it as shown below, then open the site again.",
+  "ไปที่ ตั้งค่า > ทั่วไป > รายการอัปเดตซอฟต์แวร์ อัปเดต iOS เป็น 15.4 ขึ้นไป แล้วเปิดเว็บด้วย Safari": "Go to Settings > General > Software Update, update iOS to 15.4 or later, then open the site in Safari.",
+  "iPhone 6, 6 Plus, 5s และรุ่นที่เก่ากว่าอัปเดตได้ถึง iOS 12 เท่านั้น ใช้เครื่องอื่นหรือทักแอดมิน": "iPhone 6, 6 Plus, 5s and older models stop at iOS 12. Use another device or message our admin.",
+  "อัปเดต Google Chrome จาก Play Store หรือติดตั้ง Firefox แล้วเปิดเว็บด้วยแอปนั้น": "Update Google Chrome from the Play Store, or install Firefox, then open the site in it.",
+  "เครื่องนี้:": "This device:",
 };
 
 export default messages;
