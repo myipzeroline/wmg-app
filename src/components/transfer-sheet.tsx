@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Copy, Download, Eye, EyeOff, History, KeyRound, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Copy, Download, Eye, EyeOff, Globe, History, KeyRound, LoaderCircle, RefreshCw, Smartphone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useI18n } from "@/i18n/client";
 import { cx, formatMoney } from "@/lib/format";
+import { gameLinks, type GameLink } from "@/lib/game-links";
 import { popup } from "@/lib/popup";
 import { useSiteInfo } from "@/lib/site-info";
 import { sessionEnded, setMember, useAppState } from "@/lib/store";
@@ -410,23 +411,8 @@ function GameAccount({
         </button>
       </form>
 
-      {/* Getting the app */}
-      {links && (links.android || links.ios) ? (
-        <div className="grid grid-cols-2 gap-2">
-          {links.android ? (
-            <a href={links.android} target="_blank" rel="noopener noreferrer" className={cx("btn btn-outline min-h-11 text-sm", (!links.ios || links.ios === links.android) && "col-span-2")}>
-              <Download className="size-4" aria-hidden />
-              {links.ios && links.ios !== links.android ? t("ดาวน์โหลดแอป Android") : t("ดาวน์โหลดแอป")}
-            </a>
-          ) : null}
-          {links.ios && links.ios !== links.android ? (
-            <a href={links.ios} target="_blank" rel="noopener noreferrer" className={cx("btn btn-outline min-h-11 text-sm", !links.android && "col-span-2")}>
-              <Smartphone className="size-4" aria-hidden />
-              {t("เล่นเลยบน iPhone")}
-            </a>
-          ) : null}
-        </div>
-      ) : null}
+      {/* The ways in: playing on the web (every phone), then the app */}
+      {links ? <GameWays ways={gameLinks(links)} /> : null}
 
       <ul className="flex flex-col gap-1 text-xs text-dust">
         <li>{t("{rate} เครดิต = 1 เครดิตในเกมส์ เครดิตใน {game} ใช้เล่นในแอป {game} เท่านั้น", { game: name, rate })}</li>
@@ -437,6 +423,30 @@ function GameAccount({
           <li className="text-coral">{t("ยอดเล่นใน {game} ไม่นับเป็นเทิร์นโบนัส เทิร์นที่ค้างอยู่ต้องทำในค่ายเกมส์บนเว็บ", { game: name })}</li>
         ) : null}
       </ul>
+    </div>
+  );
+}
+
+const WAY_WORDS: Record<GameLink["kind"], string> = {
+  web: "เล่นผ่านเว็บ",
+  app: "ดาวน์โหลดแอป",
+  android: "ดาวน์โหลดแอป Android",
+  ios: "เล่นเลยบน iPhone",
+};
+
+/** A game's ways in as buttons: the web one spans its row, and so does a download left alone in the next. */
+function GameWays({ ways }: { ways: GameLink[] }) {
+  const { t } = useI18n();
+  if (ways.length === 0) return null;
+  const downloads = ways.filter((w) => w.kind !== "web").length;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {ways.map((w) => (
+        <a key={w.kind} href={w.href} target="_blank" rel="noopener noreferrer" className={cx("btn btn-outline min-h-11 text-sm", (w.kind === "web" || downloads === 1) && "col-span-2")}>
+          {w.kind === "web" ? <Globe className="size-4" aria-hidden /> : w.kind === "ios" ? <Smartphone className="size-4" aria-hidden /> : <Download className="size-4" aria-hidden />}
+          {t(WAY_WORDS[w.kind])}
+        </a>
+      ))}
     </div>
   );
 }

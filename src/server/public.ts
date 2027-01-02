@@ -215,6 +215,8 @@ type TransferGameInfo = {
   live: boolean;
   android: string;
   ios: string;
+  /** the web version, played in the phone's browser: offered to every phone */
+  web: string;
   /** baht for one credit in the game */
   rate: number;
   /** whether bets there count toward turnover, VIP and cashback (the game's reports can be read) */
@@ -225,7 +227,7 @@ type TransferGameInfo = {
 function transferGamesFor(v: unknown): Record<TransferGameId, TransferGameInfo> {
   const games = readTransferGames(v);
   const out = {} as Record<TransferGameId, TransferGameInfo>;
-  for (const id of TRANSFER_GAME_IDS) out[id] = { live: games[id].shown && transferReady(id), android: games[id].android, ios: games[id].ios, rate: bahtPerCredit(id), counted: reportsReady(id) };
+  for (const id of TRANSFER_GAME_IDS) out[id] = { live: games[id].shown && transferReady(id), android: games[id].android, ios: games[id].ios, web: games[id].web, rate: bahtPerCredit(id), counted: reportsReady(id) };
   return out;
 }
 

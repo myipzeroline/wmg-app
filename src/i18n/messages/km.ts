@@ -1320,6 +1320,8 @@ const messages: Messages = {
   "iPhone 6, 6 Plus, 5s และรุ่นที่เก่ากว่าอัปเดตได้ถึง iOS 12 เท่านั้น ใช้เครื่องอื่นหรือทักแอดมิน": "iPhone 6, 6 Plus, 5s និងម៉ូដែលចាស់ជាងនេះ ធ្វើបច្ចុប្បន្នភាពបានត្រឹម iOS 12 ប៉ុណ្ណោះ សូមប្រើឧបករណ៍ផ្សេង ឬផ្ញើសារទៅអេដមីន",
   "อัปเดต Google Chrome จาก Play Store หรือติดตั้ง Firefox แล้วเปิดเว็บด้วยแอปนั้น": "ធ្វើបច្ចុប្បន្នភាព Google Chrome ពី Play Store ឬដំឡើង Firefox រួចបើកគេហទំព័រជាមួយកម្មវិធីនោះ",
   "เครื่องนี้:": "ឧបករណ៍នេះ៖",
+  // a game's web version on its sheet, for every phone (components/transfer-sheet.tsx)
+  "เล่นผ่านเว็บ": "លេងតាមគេហទំព័រ",
 };
 
 export default messages;
